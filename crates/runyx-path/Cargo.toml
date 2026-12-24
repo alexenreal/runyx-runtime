@@ -1,0 +1,9 @@
+[package]
+name = "runyx-path"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Guest/host path translation, bind mappings and symlink-aware canonicalization"
+
+[dependencies]

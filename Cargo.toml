@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/runyx-sys",
+    "crates/runyx-arch",
+    "crates/runyx-elf",
+    "crates/runyx-path",
+    "crates/runyx-trace",
+    "crates/runyx-rootfs",
+    "crates/runyx-cli",
+    "crates/runyx-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT"
+repository = "https://github.com/alexenreal/runyx-runtime"
+authors = ["Runyx contributors"]
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = "symbols"
+panic = "abort"

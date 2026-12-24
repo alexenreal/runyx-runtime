@@ -1,0 +1,17 @@
+[package]
+name = "runyx-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Stable C ABI for host-application integration"
+
+[lib]
+name = "runyx"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+runyx-sys = { path = "../runyx-sys" }
+runyx-path = { path = "../runyx-path" }
+runyx-trace = { path = "../runyx-trace" }
+runyx-rootfs = { path = "../runyx-rootfs" }

@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --workspace --release
+      - run: cargo test --workspace
+      - name: CLI smoke (x86_64 host; runtime path not yet verified locally)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          export RUNYX_HOME="$RUNNER_TEMP/runyx-home"
+          ./target/release/runyx doctor
+          ./target/release/runyx install alpine
+          ./target/release/runyx run alpine -- /bin/sh -c 'id; cat /etc/alpine-release'
+          ./target/release/runyx run alpine -- /sbin/apk --version
+      - name: C ABI smoke
+        run: |
+          set -euo pipefail
+          cat > /tmp/ffi_smoke.c <<'C'
+          #include <stdio.h>
+          #include "runyx.h"
+          int main(void) {
+            char buf[256];
+            if (runyx_version(buf, sizeof buf) != RUNYX_OK) return 1;
+            printf("runyx %s abi %u\n", buf, runyx_abi_version());
+            return 0;
+          }
+          C
+          cc -Iinclude -o /tmp/ffi_smoke /tmp/ffi_smoke.c target/release/librunyx.a -lpthread -ldl -lm
+          /tmp/ffi_smoke
+
+  cross-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Setup Android NDK
+        run: |
+          set -euo pipefail
+          NDK_VERSION=r27c
+          curl -fsSL -o /tmp/ndk.zip "https://dl.google.com/android/repository/android-ndk-${NDK_VERSION}-linux.zip"
+          unzip -q /tmp/ndk.zip -d "$RUNNER_TEMP"
+          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-${NDK_VERSION}" >> "$GITHUB_ENV"
+      - name: Cross-compile (build check only)
+        run: |
+          set -euo pipefail
+          LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
+          cargo build --release --target aarch64-linux-android -p runyx-cli -p runyx-ffi
+      - name: Note on Android validation
+        run: |
+          echo "Cross-compile is a build check only. On-device validation is a separate milestone and is not performed in CI."

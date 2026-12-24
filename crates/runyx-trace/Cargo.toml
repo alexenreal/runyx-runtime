@@ -1,0 +1,13 @@
+[package]
+name = "runyx-trace"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "ptrace execution engine: syscall interception, process tree tracking, ELF loader trampoline"
+
+[dependencies]
+runyx-sys = { path = "../runyx-sys" }
+runyx-arch = { path = "../runyx-arch" }
+runyx-elf = { path = "../runyx-elf" }
+runyx-path = { path = "../runyx-path" }

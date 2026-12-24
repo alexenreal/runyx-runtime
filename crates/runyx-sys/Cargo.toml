@@ -1,0 +1,9 @@
+[package]
+name = "runyx-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Hand-written Linux/Android FFI surface for the Runyx runtime"
+
+[dependencies]

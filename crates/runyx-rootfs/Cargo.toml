@@ -1,0 +1,10 @@
+[package]
+name = "runyx-rootfs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Rootfs management: manifests, validation, safe archive import/export, distro installation"
+
+[dependencies]
+runyx-sys = { path = "../runyx-sys" }

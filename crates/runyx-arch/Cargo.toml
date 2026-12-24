@@ -1,0 +1,10 @@
+[package]
+name = "runyx-arch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Architecture-specific register access and syscall tables (aarch64, x86_64)"
+
+[dependencies]
+runyx-sys = { path = "../runyx-sys" }
