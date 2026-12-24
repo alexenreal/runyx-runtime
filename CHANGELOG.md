@@ -45,8 +45,27 @@ First working runtime milestone.
 - C ABI example compiled against `librunyx.a` and ran a guest command.
 - 22 unit tests pass (`runyx-path` 12, `runyx-rootfs` 6, `runyx-elf` 4).
 
+### Verified on a physical Android device (adb shell)
+
+- Samsung SM-A175F, Android 17 (SDK 37), kernel 6.12.69-android16, shell
+  domain `u:r:shell:s0`, using a static aarch64 GNU/Linux build of the CLI
+  pushed to `/data/local/tmp`.
+- Alpine: `apk add --no-cache htop` → `OK: 9589 KiB in 20 packages`,
+  `htop 3.5.3`.
+- Debian: `apt-get update` and `apt-get install hello` → exit 0,
+  `Hello, world!`, `dpkg -l hello` shows `ii`.
+
+### Fixed during device validation
+
+- `seed_resolver` falls back to public DNS when the host has no
+  `/etc/resolv.conf` (Android netd environments).
+- `renameat`/`renameat2` translate sources without following the final
+  symlink, and `linkat` honors `AT_SYMLINK_FOLLOW`; fixes `apk` failing to
+  commit symlinks (`vt200`, `libncursesw.so.6`).
+
 ### Not verified
 
-- Physical Android device (ptrace/seccomp/app-data exec/DNS on-device).
+- Android app sandbox (`untrusted_app`/APK host, per-app seccomp, app-private
+  storage exec policy).
 - x86_64 host.
 - Android NDK cross-compilation (no NDK installed in session).

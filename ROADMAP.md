@@ -31,7 +31,7 @@ the listed platforms.
 - `apt-get install` completes; pending chown/tar interaction fix.
 - Exit: `apk add` and `apt-get install` both return 0 without "inconsistent".
 
-## Phase 4 — Android device (planned)
+## Phase 4 — Android device (partially validated)
 
 - Add `aarch64-linux-android` target build (NDK), static or minimal dynamic
   linking, CI job.
@@ -39,7 +39,10 @@ the listed platforms.
   handling, app-data exec policy, DNS resolution.
 - Decide whether the runtime targets app-private binaries only or a companion
   loader app.
-- Exit: recorded device run log for import + `/bin/sh -c id`.
+- **2026-12-24:** adb-shell validation done on SM-A175F (Android 17) with
+  static aarch64 build: import, `/bin/sh`, `id` = uid 0, `apk add htop`, `apt-get
+  update/install hello`. App-sandbox domain and NDK build still open.
+- Exit (remaining): app-context/APK-embedded run log; NDK cross-compile in CI.
 
 ## Phase 5 — Secondary architectures (planned)
 

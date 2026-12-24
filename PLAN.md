@@ -37,7 +37,7 @@ the milestone list mirrored in GitHub issues.
 | 1 | Core tracer | Fork/exec tracing, syscall entry/exit, path translation, ELF loader trampoline, simulated root, `runyx run` executes real `/bin/echo` and `/bin/sh` on Debian | Done on dev host |
 | 2 | Rootfs manager | Own tar extractor, SHA-256, manifest, import/export/validate, Alpine + Debian installers | Done; Debian install via OCI layers, Alpine via pinned release |
 | 3 | Package managers | `apk add` completes cleanly; `apt-get update` completes; `apt-get install` workable | `apk add` and `apt-get update` verified; `apt-get install` still resolving a chown/tar issue (see TESTING.md) |
-| 4 | Android device validation | Cross-compile aarch64-linux-android, run on physical device, verify import + run + ptrace permissions | **Not started** (no NDK/device in this session) |
+| 4 | Android device validation | Cross-compile aarch64-linux-android, run on physical device, verify import + run + ptrace permissions | **Partial:** adb-shell validation on SM-A175F (Android 17, static aarch64 build), incl. apk/apt; app sandbox + NDK cross-compile open |
 | 5 | x86_64 host validation | `cargo test` and smoke run on x86_64 Linux | Code paths present; **not run** |
 | 6 | C ABI consumers | `librunyx.a`/`.so` expose version, capabilities, validate, run; example C program compiles and runs | Header + crate written; smoke test pending |
 | 7 | CI | fmt, clippy, tests on Linux aarch64/x86_64, Android NDK cross job | Workflow written; Linux job expectations documented |

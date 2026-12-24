@@ -73,3 +73,19 @@ spawn test binaries (`No such file or directory` from Cargo's process launch)
 even though running them directly works. Build them with
 `cargo test --workspace --no-run` and execute the `target/debug/deps/runyx_*`
 binaries directly. On standard Linux `cargo test --workspace` works normally.
+
+
+## Static aarch64 build for Android adb shell
+
+A statically linked GNU/Linux build runs in the adb shell domain of Android
+devices where ptrace and `/data/local/tmp` execution are permitted:
+
+```sh
+RUSTFLAGS="-C target-feature=+crt-static" cargo build --release \
+    --target aarch64-unknown-linux-gnu -p runyx-cli
+adb push target/aarch64-unknown-linux-gnu/release/runyx /data/local/tmp/runyx
+adb shell 'chmod 755 /data/local/tmp/runyx; RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx doctor'
+```
+
+Verified on a Samsung SM-A175F (Android 17) in the adb shell domain; see
+`TESTING.md`. This is not an APK and does not validate the app sandbox domain.

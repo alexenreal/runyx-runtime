@@ -178,3 +178,65 @@ captured exit code 0.)
 - **`cargo fmt` / `cargo clippy`**: not installed in this session's toolchain, so
   local fmt/clippy runs were not performed. The CI workflow defines them.
 - Cargo test launcher limitation described in BUILDING.md.
+
+
+## Physical Android device (SM-A175F, Android 17)
+
+Date: 2026-12-24. Device reached over wireless debugging (`adb connect`).
+Model `SM-A175F`, Android 17 (SDK 37), `arm64-v8a`, kernel
+`6.12.69-android16-6-abA175FXXS8DZL1-4k`, shell context `u:r:shell:s0`.
+
+Artifact: static aarch64 GNU/Linux build:
+`RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target aarch64-unknown-linux-gnu -p runyx-cli`,
+pushed to `/data/local/tmp/runyx`, `RUNYX_HOME=/data/local/tmp/runyx-home`.
+This is **not** an APK and not inside an app sandbox; see the scope note below.
+
+Commands and observed results:
+
+```sh
+adb shell /data/local/tmp/runyx doctor
+# architecture aarch64 ok, Android kernel ok, ptrace self-test ok,
+# gzip/tar found, curl/xz missing, kernel line blank
+
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx import /data/local/tmp/alpine.tgz alpine'
+# imported alpine: 83 files, 96 dirs, 340 links, skipped 0
+# (seeded /etc/resolv.conf) -> nameserver 1.1.1.1 / 8.8.8.8
+
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx run alpine -- /bin/sh -c "id; cat /etc/alpine-release"'
+# uid=0(root) gid=0(root)
+# 3.25.1
+
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx run alpine -- /sbin/apk add --no-cache htop'
+# OK: 9589 KiB in 20 packages       (exit 0)
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx run alpine -- /usr/bin/htop --version'
+# htop 3.5.3-3.5.3
+# symlinks verified on host side: libncursesw.so.6 -> libncursesw.so.6.6,
+# etc/terminfo/v/vt200 -> vt220
+
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx import /data/local/tmp/deb.tgz debian'
+# imported debian: 3264 files, 451 dirs, 505 links, skipped 0
+
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx run debian -- /usr/bin/apt-get update'
+# fetched 9324 kB, Reading package lists... (exit 0)
+
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx run debian -- /usr/bin/env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --no-install-recommends hello'
+# Setting up hello (2.10-3) ...    (exit 0)
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx run debian -- /usr/bin/hello'
+# Hello, world!
+adb shell 'RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx run debian -- /usr/bin/dpkg -l hello'
+# ii  hello  2.10-3  arm64  example package based on GNU hello
+```
+
+Fixes made while validating on device:
+
+- `seed_resolver` fallback when host `/etc/resolv.conf` is absent (Android).
+- `renameat`/`renameat2`/`linkat` source translation no longer follows the
+  final symlink (unless `AT_SYMLINK_FOLLOW` for `linkat`), fixing `apk`
+  committing symlinks (`vt200`, `libncursesw.so.6`).
+
+Scope note: this validates ptrace, path translation, simulated root, network
+and package managers in the adb shell SELinux domain. It does **not** validate
+an Android app sandbox (per-app seccomp filters, `untrusted_app` exec policy,
+app-private storage) — that requires an APK/embedded host and remains open in
+Milestone 4. `runyx doctor` reports missing `curl`/`xz` on the device shell and
+a blank kernel line (`uname -r` detection gap).

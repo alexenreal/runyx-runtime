@@ -171,3 +171,29 @@ The C ABI is the embedding seam for host apps.
   loader trampoline) are passed through the host `/proc`; most binaries work,
   but `/proc/self/exe` resolves to the host loader path rather than the guest
   program. Documented rather than hidden.
+
+## D17. On-device (adb shell) validation via static glibc build
+
+**Observation:** a statically linked aarch64 GNU/Linux build of `runyx-cli`
+(`RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target
+aarch64-unknown-linux-gnu -p runyx-cli`) runs in the adb shell domain of a
+Samsung SM-A175F (Android 17, SDK 37, kernel 6.12.69-android16). On that
+device the shell domain allows ptrace and exec from `/data/local/tmp`, and no
+host-runner shim was needed. Alpine `apk` and Debian `apt` completed end to
+end.
+
+**Scope:** this validates the tracer and rootfs manager on real Android kernel
+and SELinux shell context, not an Android app sandbox (`untrusted_app` / APK).
+App-domain behavior (per-app seccomp, app-private exec policy, hardlinks) still
+requires an embedded/APK test.
+
+**DNS fallback:** Android has no `/etc/resolv.conf` (DNS is served by netd), so
+`seed_resolver` falls back to `1.1.1.1`/`8.8.8.8` when the host has no
+resolver file.
+
+**Symlink rename bug:** `renameat`/`renameat2` sources must not follow the
+final symlink. `apk` stages symlinks as `.apk.<hash>` then renames them; the
+old translation followed the symlink target and failed to commit terminfo
+entries and shared-library symlinks. Path2 handling now uses
+`follow=false` for rename/link sources and honors `AT_SYMLINK_FOLLOW` for
+`linkat`.

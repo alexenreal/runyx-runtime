@@ -15,7 +15,8 @@ It is a from-scratch Rust implementation. It does not wrap PRoot, Termux's
 |------|-------|
 | Linux aarch64 host (x86_64 supported by code paths, not yet tested here) | Working: import, run, simulated root, apt, apk, networking |
 | Android kernel via a host userland (this development session) | Working through a host ELF-loader compatibility path, see [Limitations](#limitations) |
-| Physical Android device / Android app sandbox | **Not verified yet.** Requires cross-compiling and on-device testing (Milestone 4) |
+| Physical Android device, adb shell (`u:r:shell:s0`) — SM-A175F, Android 17 | Working with a static aarch64 build: import, run, simulated root, `apk add htop`, `apt-get update/install hello`. See [TESTING.md](TESTING.md) |
+| Android app sandbox (`untrusted_app`/APK host) | **Not verified yet.** Shell-domain results do not prove app-domain behavior (Milestone 4) |
 | Android NDK cross-compile CI job | Defined, not run in this session (no NDK installed) |
 
 Honest summary: everything claimed as working below was executed on the
@@ -76,6 +77,10 @@ export RUNYX_HOME="$HOME/.local/share/runyx"
   packages`).
 - C ABI: example compiled against `librunyx.a` validates a rootfs and runs
   `/bin/echo` in the Debian guest, capturing exit code 0.
+- Physical Android device (SM-A175F, Android 17) via adb shell with a static
+  aarch64 binary: Alpine `apk add --no-cache htop` → `OK: 9589 KiB in 20
+  packages`, `htop 3.5.3`; Debian `apt-get update` and `apt-get install
+  hello` → exit 0, `Hello, world!`, `uid=0(root)`.
 - 22 unit tests pass (path mapping 12, rootfs 6, ELF 4).
 
 See [TESTING.md](TESTING.md) for the exact commands and observed results,

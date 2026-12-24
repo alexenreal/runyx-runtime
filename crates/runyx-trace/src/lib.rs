@@ -486,7 +486,16 @@ impl Engine {
                 let _ = nr;
             }
             Handler::Path2 { dirfd1, path1, dirfd2, path2 } => {
-                self.translate_path_arg(pid, regs, dirfd1, path1, true, None, name);
+                // linkat/renameat never dereference the source's final symlink
+                // unless AT_SYMLINK_FOLLOW is passed; resolving it would rename
+                // the link target instead of the link staging file (breaks apk
+                // commits of symlinks such as terminfo entries).
+                let follow_src = if name == "linkat" {
+                    (regs.arg(4) as u32) & 0x400 != 0
+                } else {
+                    false
+                };
+                self.translate_path_arg(pid, regs, dirfd1, path1, follow_src, None, name);
                 self.translate_path_arg(pid, regs, dirfd2, path2, false, None, name);
                 if name == "linkat" {
                     let a = read_cstring(pid, regs.arg(path1 as usize), 4096).unwrap_or_default();

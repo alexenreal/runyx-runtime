@@ -1005,9 +1005,11 @@ pub fn seed_resolver(rootfs: &Path) -> bool {
     if has {
         return false;
     }
+    // On Android there is no /etc/resolv.conf (DNS lives in netd), so fall
+    // back to public resolvers when the host has no local one.
     let host = match fs::read_to_string("/etc/resolv.conf") {
         Ok(s) if !s.trim().is_empty() => s,
-        _ => return false,
+        _ => "nameserver 1.1.1.1\nnameserver 8.8.8.8\n".to_string(),
     };
     if let Some(parent) = dst.parent() {
         let _ = fs::create_dir_all(parent);
