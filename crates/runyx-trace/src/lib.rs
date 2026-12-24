@@ -725,11 +725,9 @@ impl Engine {
             Handler::Path {
                 fake_on_eperm: true,
                 ..
-            } => {
-                if self.cfg.simulate_root && ret == -(EPERM as i64) {
-                    regs.set_ret(0);
-                    let _ = write_regs(pid, regs);
-                }
+            } if self.cfg.simulate_root && ret == -(EPERM as i64) => {
+                regs.set_ret(0);
+                let _ = write_regs(pid, regs);
             }
             _ => {}
         }
