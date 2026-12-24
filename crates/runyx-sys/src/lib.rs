@@ -285,7 +285,10 @@ impl SigSet {
 }
 
 extern "C" {
+    #[cfg(not(target_os = "android"))]
     fn __errno_location() -> *mut c_int;
+    #[cfg(target_os = "android")]
+    fn __errno() -> *mut c_int;
 
     pub fn ptrace(request: c_int, ...) -> c_long;
     pub fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
@@ -331,13 +334,24 @@ extern "C" {
     pub fn prctl(option: c_int, ...) -> c_int;
 }
 
+#[cfg(not(target_os = "android"))]
+#[inline]
+fn errno_ptr() -> *mut c_int {
+    unsafe { __errno_location() }
+}
+#[cfg(target_os = "android")]
+#[inline]
+fn errno_ptr() -> *mut c_int {
+    unsafe { __errno() }
+}
+
 #[inline]
 pub fn errno() -> c_int {
-    unsafe { *__errno_location() }
+    unsafe { *errno_ptr() }
 }
 #[inline]
 pub fn set_errno(e: c_int) {
-    unsafe { *__errno_location() = e }
+    unsafe { *errno_ptr() = e }
 }
 
 /// Safe-ish helper: ptrace call with no address/data.
