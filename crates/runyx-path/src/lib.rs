@@ -134,7 +134,11 @@ impl PathMapper {
                 let rest = &guest_abs[b.guest.len()..];
                 let mut out = b.host.clone();
                 if !rest.is_empty() && rest != b"/" {
-                    let rest = if rest.starts_with(b"/") { &rest[1..] } else { rest };
+                    let rest = if rest.starts_with(b"/") {
+                        &rest[1..]
+                    } else {
+                        rest
+                    };
                     if !rest.is_empty() {
                         out.push(b'/');
                         out.extend_from_slice(rest);
@@ -152,7 +156,9 @@ impl PathMapper {
 
     /// Which bind (if any) contains this guest path.
     fn bind_for(&self, guest_abs: &[u8]) -> Option<&Binding> {
-        self.binds.iter().find(|b| starts_with_prefix(guest_abs, &b.guest))
+        self.binds
+            .iter()
+            .find(|b| starts_with_prefix(guest_abs, &b.guest))
     }
 
     /// Convert an absolute host path (e.g. from `/proc/<pid>/cwd`) back into
@@ -186,7 +192,11 @@ impl PathMapper {
                     if !out.ends_with(b"/") && !rest.starts_with(b"/") {
                         out.push(b'/');
                     }
-                    out.extend_from_slice(if rest.starts_with(b"/") { rest } else { &rest[1..] });
+                    out.extend_from_slice(if rest.starts_with(b"/") {
+                        rest
+                    } else {
+                        &rest[1..]
+                    });
                 }
                 return Some(out);
             }
@@ -204,7 +214,12 @@ impl PathMapper {
     /// Translate a guest path (absolute, or relative to `base_guest`) to a
     /// host path. `follow_final` controls whether a trailing symlink is
     /// dereferenced inside the rootfs.
-    pub fn translate(&self, base_guest: &[u8], path: &[u8], follow_final: bool) -> Result<Vec<u8>, i32> {
+    pub fn translate(
+        &self,
+        base_guest: &[u8],
+        path: &[u8],
+        follow_final: bool,
+    ) -> Result<Vec<u8>, i32> {
         if path.is_empty() {
             return Err(ENOENT);
         }
@@ -431,11 +446,8 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static SEQ: AtomicUsize = AtomicUsize::new(0);
         let uniq = SEQ.fetch_add(1, Ordering::Relaxed);
-        let base = std::env::temp_dir().join(format!(
-            "runyx-path-test-{}-{}",
-            std::process::id(),
-            uniq
-        ));
+        let base =
+            std::env::temp_dir().join(format!("runyx-path-test-{}-{}", std::process::id(), uniq));
         let _ = fs::remove_dir_all(&base);
         let root = base.join("rootfs");
         fs::create_dir_all(root.join("etc")).unwrap();
@@ -471,7 +483,9 @@ mod tests {
     #[test]
     fn dotdot_clamps_at_guest_root() {
         let (_t, m) = setup();
-        let h = m.translate(b"/", b"/../../../../etc/hostname", true).unwrap();
+        let h = m
+            .translate(b"/", b"/../../../../etc/hostname", true)
+            .unwrap();
         assert!(h.ends_with(b"/rootfs/etc/hostname"));
         assert!(!String::from_utf8_lossy(&h).contains(".."));
     }
@@ -480,14 +494,22 @@ mod tests {
     fn absolute_symlink_resolves_inside_guest() {
         let (_t, m) = setup();
         let h = m.translate(b"/", b"/host", true).unwrap();
-        assert!(h.ends_with(b"/rootfs/etc/hostname"), "got {:?}", String::from_utf8_lossy(&h));
+        assert!(
+            h.ends_with(b"/rootfs/etc/hostname"),
+            "got {:?}",
+            String::from_utf8_lossy(&h)
+        );
     }
 
     #[test]
     fn relative_symlink_resolves_inside_guest() {
         let (_t, m) = setup();
         let h = m.translate(b"/", b"/usr/host2", true).unwrap();
-        assert!(h.ends_with(b"/rootfs/etc/hostname"), "got {:?}", String::from_utf8_lossy(&h));
+        assert!(
+            h.ends_with(b"/rootfs/etc/hostname"),
+            "got {:?}",
+            String::from_utf8_lossy(&h)
+        );
     }
 
     #[test]
@@ -502,7 +524,11 @@ mod tests {
         let (_t, m) = setup();
         let h = m.translate(b"/", b"/etc/escape", true).unwrap();
         // clamped at guest root -> rootfs/etc/passwd (does not exist here, mapped lexically)
-        assert!(h.ends_with(b"/rootfs/etc/passwd"), "got {:?}", String::from_utf8_lossy(&h));
+        assert!(
+            h.ends_with(b"/rootfs/etc/passwd"),
+            "got {:?}",
+            String::from_utf8_lossy(&h)
+        );
     }
 
     #[test]
@@ -524,8 +550,14 @@ mod tests {
         let h = m.translate(b"/", b"/mnt/shared/file", true).unwrap();
         assert!(h.ends_with(b"/shared/file"));
         // dotdot out of a bind lands back in the rootfs
-        let h2 = m.translate(b"/mnt/shared", b"../../etc/hostname", true).unwrap();
-        assert!(h2.ends_with(b"/rootfs/etc/hostname"), "got {:?}", String::from_utf8_lossy(&h2));
+        let h2 = m
+            .translate(b"/mnt/shared", b"../../etc/hostname", true)
+            .unwrap();
+        assert!(
+            h2.ends_with(b"/rootfs/etc/hostname"),
+            "got {:?}",
+            String::from_utf8_lossy(&h2)
+        );
     }
 
     #[test]
@@ -539,16 +571,26 @@ mod tests {
     fn host_to_guest_roundtrip() {
         let (_t, m) = setup();
         let root = String::from_utf8_lossy(m.rootfs()).to_string();
-        assert_eq!(m.host_to_guest(format!("{}/etc", root).as_bytes()).unwrap(), b"/etc");
+        assert_eq!(
+            m.host_to_guest(format!("{}/etc", root).as_bytes()).unwrap(),
+            b"/etc"
+        );
         assert_eq!(m.host_to_guest(root.as_bytes()).unwrap(), b"/");
         let bind_host = String::from_utf8_lossy(&m.binds()[0].host).to_string();
-        assert_eq!(m.host_to_guest(format!("{}/file", bind_host).as_bytes()).unwrap(), b"/mnt/shared/file");
+        assert_eq!(
+            m.host_to_guest(format!("{}/file", bind_host).as_bytes())
+                .unwrap(),
+            b"/mnt/shared/file"
+        );
     }
 
     #[test]
     fn relative_guest_paths() {
         assert_eq!(PathMapper::relative_guest(b"/var", b"/run"), b"../run");
-        assert_eq!(PathMapper::relative_guest(b"/usr/bin", b"/etc/foo"), b"../../etc/foo");
+        assert_eq!(
+            PathMapper::relative_guest(b"/usr/bin", b"/etc/foo"),
+            b"../../etc/foo"
+        );
         assert_eq!(PathMapper::relative_guest(b"/", b"/etc"), b"etc");
     }
 }

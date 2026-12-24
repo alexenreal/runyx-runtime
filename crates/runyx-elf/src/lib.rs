@@ -53,7 +53,9 @@ fn rd_u32(b: &[u8], off: usize) -> Option<u32> {
 }
 fn rd_u64(b: &[u8], off: usize) -> Option<u64> {
     let s = b.get(off..off + 8)?;
-    Some(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
+    Some(u64::from_le_bytes([
+        s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7],
+    ]))
 }
 
 /// Parse an ELF64 header + program headers from a byte buffer.
@@ -131,7 +133,11 @@ pub fn parse_shebang(buf: &[u8]) -> Option<Shebang> {
     let line = &buf[2..line_end];
     // strip trailing \r and any leading whitespace
     let line = line.strip_suffix(b"\r").unwrap_or(line);
-    let line = line.iter().position(|&b| b != b' ' && b != b'\t').map(|s| &line[s..]).unwrap_or(&[]);
+    let line = line
+        .iter()
+        .position(|&b| b != b' ' && b != b'\t')
+        .map(|s| &line[s..])
+        .unwrap_or(&[]);
     if line.is_empty() {
         return None;
     }
@@ -145,9 +151,17 @@ pub fn parse_shebang(buf: &[u8]) -> Option<Shebang> {
         return None;
     }
     let arg_trim: &[u8] = {
-        let s = arg_bytes.iter().position(|&b| b != b' ' && b != b'\t').map(|p| &arg_bytes[p..]).unwrap_or(&[]);
+        let s = arg_bytes
+            .iter()
+            .position(|&b| b != b' ' && b != b'\t')
+            .map(|p| &arg_bytes[p..])
+            .unwrap_or(&[]);
         // trailing whitespace trimmed
-        let end = s.iter().rposition(|&b| b != b' ' && b != b'\t' && b != 0).map(|p| p + 1).unwrap_or(0);
+        let end = s
+            .iter()
+            .rposition(|&b| b != b' ' && b != b'\t' && b != 0)
+            .map(|p| p + 1)
+            .unwrap_or(0);
         &s[..end]
     };
     let optional_arg = if arg_trim.is_empty() {
@@ -155,7 +169,10 @@ pub fn parse_shebang(buf: &[u8]) -> Option<Shebang> {
     } else {
         Some(String::from_utf8_lossy(arg_trim).into_owned())
     };
-    Some(Shebang { interpreter, optional_arg })
+    Some(Shebang {
+        interpreter,
+        optional_arg,
+    })
 }
 
 /// Classify an executable by reading its first bytes.

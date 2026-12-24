@@ -293,7 +293,11 @@ extern "C" {
     pub fn getpid() -> c_int;
     pub fn getppid() -> c_int;
     pub fn kill(pid: c_int, sig: c_int) -> c_int;
-    pub fn execve(path: *const c_char, argv: *const *const c_char, envp: *const *const c_char) -> c_int;
+    pub fn execve(
+        path: *const c_char,
+        argv: *const *const c_char,
+        envp: *const *const c_char,
+    ) -> c_int;
     pub fn _exit(status: c_int) -> !;
     pub fn chdir(path: *const c_char) -> c_int;
     pub fn setsid() -> c_int;
@@ -343,7 +347,14 @@ pub fn ptrace_simple(req: c_int, pid: c_int, addr: usize, data: usize) -> c_long
 
 pub fn ptrace_word(req: c_int, pid: c_int, addr: usize) -> Result<u64, c_int> {
     set_errno(0);
-    let v = unsafe { ptrace(req, pid, addr as *mut c_void, 0 as *mut c_void) } as u64;
+    let v = unsafe {
+        ptrace(
+            req,
+            pid,
+            addr as *mut c_void,
+            std::ptr::null_mut::<c_void>(),
+        )
+    } as u64;
     let e = errno();
     if v == u64::MAX && e != 0 {
         Err(e)
@@ -354,7 +365,14 @@ pub fn ptrace_word(req: c_int, pid: c_int, addr: usize) -> Result<u64, c_int> {
 
 pub fn ptrace_write_word(pid: c_int, addr: usize, word: u64) -> Result<(), c_int> {
     set_errno(0);
-    let r = unsafe { ptrace(PTRACE_POKEDATA, pid, addr as *mut c_void, word as *mut c_void) };
+    let r = unsafe {
+        ptrace(
+            PTRACE_POKEDATA,
+            pid,
+            addr as *mut c_void,
+            word as *mut c_void,
+        )
+    };
     if r < 0 {
         let e = errno();
         if e != 0 {
@@ -375,14 +393,23 @@ pub fn do_fork() -> Result<c_int, c_int> {
 }
 
 pub fn cstring(s: &str) -> CString {
-    CString::new(s.as_bytes().iter().copied().filter(|b| *b != 0).collect::<Vec<u8>>()).unwrap_or_default()
+    CString::new(
+        s.as_bytes()
+            .iter()
+            .copied()
+            .filter(|b| *b != 0)
+            .collect::<Vec<u8>>(),
+    )
+    .unwrap_or_default()
 }
-
 
 /// Raw execve syscall, bypassing any userspace libc/preload interposition.
 /// The tracer must see the exact guest path in the register, so the libc
 /// wrapper (which a host LD_PRELOAD shim may replace) cannot be used here.
 #[cfg(target_arch = "aarch64")]
+/// # Safety
+/// `path`, `argv` and `envp` must be valid NUL-terminated pointers; this
+/// calls `execve(2)` and does not return on success.
 pub unsafe fn raw_execve(
     path: *const c_char,
     argv: *const *const c_char,
@@ -400,6 +427,9 @@ pub unsafe fn raw_execve(
 }
 
 #[cfg(target_arch = "x86_64")]
+/// # Safety
+/// `path`, `argv` and `envp` must be valid NUL-terminated pointers; this
+/// calls `execve(2)` and does not return on success.
 pub unsafe fn raw_execve(
     path: *const c_char,
     argv: *const *const c_char,

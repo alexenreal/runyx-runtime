@@ -50,13 +50,19 @@ impl Manifest {
         s.push_str(&format!("  \"distro\": {},\n", json_escape(&self.distro)));
         s.push_str(&format!("  \"release\": {},\n", json_escape(&self.release)));
         s.push_str(&format!("  \"arch\": {},\n", json_escape(&self.arch)));
-        s.push_str(&format!("  \"created_at\": {},\n", json_escape(&self.created_at)));
+        s.push_str(&format!(
+            "  \"created_at\": {},\n",
+            json_escape(&self.created_at)
+        ));
         s.push_str(&format!("  \"source\": {},\n", json_escape(&self.source)));
         match &self.source_sha256 {
             Some(h) => s.push_str(&format!("  \"source_sha256\": {},\n", json_escape(h))),
             None => s.push_str("  \"source_sha256\": null,\n"),
         }
-        s.push_str(&format!("  \"runyx_version\": {}\n", json_escape(&self.runyx_version)));
+        s.push_str(&format!(
+            "  \"runyx_version\": {}\n",
+            json_escape(&self.runyx_version)
+        ));
         s.push_str("}\n");
         s
     }
@@ -72,7 +78,7 @@ impl Manifest {
                 return None;
             }
             if !rest.starts_with('"') {
-                let end = rest.find(|c: char| c == ',' || c == '\n' || c == '}').unwrap_or(rest.len());
+                let end = rest.find([',', '\n', '}']).unwrap_or(rest.len());
                 return Some(rest[..end].trim().to_string());
             }
             let mut out = String::new();
@@ -143,15 +149,22 @@ pub fn validate(dir: &Path) -> Vec<String> {
     if !has("etc/os-release") && !has("usr/lib/os-release") {
         problems.push("no os-release metadata (may not be a Linux distribution rootfs)".into());
     }
-    let shells = ["bin/sh", "bin/bash", "usr/bin/sh", "usr/bin/bash", "bin/busybox"];
+    let shells = [
+        "bin/sh",
+        "bin/bash",
+        "usr/bin/sh",
+        "usr/bin/bash",
+        "bin/busybox",
+    ];
     if !shells.iter().any(|s| has(s)) {
         problems.push("no shell found (/bin/sh, /bin/bash, /bin/busybox)".into());
     }
     // Check for guest ELF machine compatibility with the host.
     if let Some(arch) = host_arch() {
-        let sample = shells.iter().find(|s| has(s)).and_then(|s| {
-            fs::read(dir.join(s)).ok().map(|b| (s.to_string(), b))
-        });
+        let sample = shells
+            .iter()
+            .find(|s| has(s))
+            .and_then(|s| fs::read(dir.join(s)).ok().map(|b| (s.to_string(), b)));
         if let Some((name, bytes)) = sample {
             if let Some(info) = runyx_elf_probe(&bytes) {
                 let want = match arch {
@@ -198,7 +211,9 @@ pub fn detect_os(rootfs: &Path) -> (String, String) {
         if line.starts_with('#') {
             continue;
         }
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         let v = v.trim().trim_matches('"').trim_matches('\'').trim();
         match k.trim() {
             "ID" => id = v.to_string(),
@@ -296,6 +311,12 @@ pub struct Sha256 {
     buf: [u8; 64],
     buf_len: usize,
     total_len: u64,
+}
+
+impl Default for Sha256 {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Sha256 {
@@ -511,7 +532,13 @@ pub struct ExtractStats {
 /// device nodes (skipped by default), PAX/GNU long names, OCI whiteouts.
 pub fn extract_tar<R: Read>(mut r: R, dest: &Path) -> Result<ExtractStats, String> {
     fs::create_dir_all(dest).map_err(|e| format!("create {}: {e}", dest.display()))?;
-    let mut stats = ExtractStats { files: 0, dirs: 0, links: 0, skipped: 0, whiteouts: 0 };
+    let mut stats = ExtractStats {
+        files: 0,
+        dirs: 0,
+        links: 0,
+        skipped: 0,
+        whiteouts: 0,
+    };
     let mut long_name: Option<Vec<u8>> = None;
     let mut long_link: Option<Vec<u8>> = None;
     let mut pax_path: Option<Vec<u8>> = None;
@@ -529,7 +556,11 @@ pub fn extract_tar<R: Read>(mut r: R, dest: &Path) -> Result<ExtractStats, Strin
         let stored = tar_octal(&hdr[148..156]);
         let mut sum: u64 = 0;
         for (i, &b) in hdr.iter().enumerate() {
-            sum += if (148..156).contains(&i) { b' ' as u64 } else { b as u64 };
+            sum += if (148..156).contains(&i) {
+                b' ' as u64
+            } else {
+                b as u64
+            };
         }
         if stored != 0 && stored != sum {
             return Err(format!("tar header checksum mismatch ({stored} != {sum})"));
@@ -549,7 +580,14 @@ pub fn extract_tar<R: Read>(mut r: R, dest: &Path) -> Result<ExtractStats, Strin
             full_name.extend_from_slice(&p);
             full_name.push(b'/');
         }
-        full_name.extend_from_slice(name_field.iter().cloned().take_while(|&b| b != 0).collect::<Vec<u8>>().as_slice());
+        full_name.extend_from_slice(
+            name_field
+                .iter()
+                .cloned()
+                .take_while(|&b| b != 0)
+                .collect::<Vec<u8>>()
+                .as_slice(),
+        );
         if let Some(n) = long_name.take() {
             full_name = n;
         }
@@ -606,10 +644,7 @@ pub fn extract_tar<R: Read>(mut r: R, dest: &Path) -> Result<ExtractStats, Strin
             _ => {}
         }
 
-        let rel = match sanitize_member(&full_name) {
-            Ok(p) => p,
-            Err(e) => return Err(e),
-        };
+        let rel = sanitize_member(&full_name)?;
         if rel.as_os_str().is_empty() {
             // Entry describes the root directory ("./") itself.
             continue;
@@ -624,7 +659,12 @@ pub fn extract_tar<R: Read>(mut r: R, dest: &Path) -> Result<ExtractStats, Strin
                         if let Ok(rd) = fs::read_dir(&d) {
                             for ent in rd.flatten() {
                                 let p = ent.path();
-                                if p.is_dir() && !p.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+                                if p.is_dir()
+                                    && !p
+                                        .symlink_metadata()
+                                        .map(|m| m.file_type().is_symlink())
+                                        .unwrap_or(false)
+                                {
                                     let _ = fs::remove_dir_all(&p);
                                 } else {
                                     let _ = fs::remove_file(&p);
@@ -658,8 +698,7 @@ pub fn extract_tar<R: Read>(mut r: R, dest: &Path) -> Result<ExtractStats, Strin
         }
 
         if let Some(parent) = out_path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+            fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
         }
 
         match typeflag {
@@ -759,7 +798,8 @@ fn open_decompressed(archive: &Path) -> Result<Box<dyn Read>, String> {
             .spawn()
             .map_err(|e| format!("failed to spawn xz: {e}"))?;
         Ok(Box::new(child.stdout.ok_or("no xz stdout")?))
-    } else if magic.starts_with(&[0x5d, 0x00, 0x00]) || magic.starts_with(&[0x02, 0x21, 0x4c, 0x18]) {
+    } else if magic.starts_with(&[0x5d, 0x00, 0x00]) || magic.starts_with(&[0x02, 0x21, 0x4c, 0x18])
+    {
         let child = Command::new("zstd")
             .args(["-dc", "--no-progress"])
             .arg(archive)
@@ -780,7 +820,10 @@ pub fn import_archive(archive: &Path, dest: &Path) -> Result<ExtractStats, Strin
     if dest.exists() {
         let mut rd = fs::read_dir(dest).map_err(|e| e.to_string())?;
         if rd.next().is_some() {
-            return Err(format!("{} already exists and is not empty", dest.display()));
+            return Err(format!(
+                "{} already exists and is not empty",
+                dest.display()
+            ));
         }
     }
     let reader = open_decompressed(archive)?;
@@ -924,7 +967,9 @@ fn install_alpine(dest: &Path, arch: &str) -> Result<InstallResult, String> {
     }
     let (file, sha256, version) = match (file, sha256, version) {
         (Some(f), Some(s), Some(v)) => (f, s, v),
-        _ => return Err("alpine: could not locate minirootfs entry in latest-releases.yaml".into()),
+        _ => {
+            return Err("alpine: could not locate minirootfs entry in latest-releases.yaml".into())
+        }
     };
     let url = format!(
         "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/{a}/{}",
@@ -936,7 +981,9 @@ fn install_alpine(dest: &Path, arch: &str) -> Result<InstallResult, String> {
     let want = sha256;
     if !want.is_empty() && got != want {
         let _ = fs::remove_file(&tmp);
-        return Err(format!("alpine: sha256 mismatch (got {got}, expected {want})"));
+        return Err(format!(
+            "alpine: sha256 mismatch (got {got}, expected {want})"
+        ));
     }
     let stats = import_archive(&tmp, dest)?;
     let _ = fs::remove_file(&tmp);
@@ -951,7 +998,11 @@ fn install_alpine(dest: &Path, arch: &str) -> Result<InstallResult, String> {
         runyx_version: env!("CARGO_PKG_VERSION").to_string(),
     };
     manifest.save(dest).map_err(|e| e.to_string())?;
-    Ok(InstallResult { manifest, archive_sha256: got, extract: Some(stats) })
+    Ok(InstallResult {
+        manifest,
+        archive_sha256: got,
+        extract: Some(stats),
+    })
 }
 
 fn install_ubuntu(dest: &Path, arch: &str, tag: &str) -> Result<InstallResult, String> {
@@ -975,20 +1026,36 @@ fn install_debian(dest: &Path, arch: &str, tag: &str) -> Result<InstallResult, S
 /// Pull an official Docker Hub library image (single-arch) and extract its
 /// layers as the rootfs. Every layer blob is verified against the digest
 /// listed in the signed-by-TLS manifest before extraction.
-fn install_from_registry(image: &str, tag: &str, oci_arch: &str, dest: &Path) -> Result<InstallResult, String> {
+fn install_from_registry(
+    image: &str,
+    tag: &str,
+    oci_arch: &str,
+    dest: &Path,
+) -> Result<InstallResult, String> {
     let repo = format!("library/{image}");
-    let token_body = curl(&[
-        &format!("https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull"),
-    ])?;
+    let token_body = curl(&[&format!(
+        "https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull"
+    )])?;
     let token_body = String::from_utf8_lossy(&token_body).into_owned();
     let token = json_str(&token_body, "token")
-        .ok_or_else(|| format!("registry: no token in auth response: {}", truncate(&token_body, 200)))?
+        .ok_or_else(|| {
+            format!(
+                "registry: no token in auth response: {}",
+                truncate(&token_body, 200)
+            )
+        })?
         .to_string();
     let auth = format!("Authorization: Bearer {token}");
     let accept = "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
     let base = format!("https://registry-1.docker.io/v2/{repo}");
 
-    let top = curl(&["-H", &auth, "-H", accept, &format!("{base}/manifests/{tag}")])?;
+    let top = curl(&[
+        "-H",
+        &auth,
+        "-H",
+        accept,
+        &format!("{base}/manifests/{tag}"),
+    ])?;
     let top = String::from_utf8_lossy(&top).into_owned();
 
     // Resolve multi-arch index to the requested platform manifest.
@@ -1001,22 +1068,33 @@ fn install_from_registry(image: &str, tag: &str, oci_arch: &str, dest: &Path) ->
                 // Look back a little for the platform architecture near this entry.
                 let ctx_start = pos.saturating_sub(400);
                 let ctx = &rest[ctx_start..pos];
-                if ctx.contains(&format!("\"architecture\":\"{oci_arch}\"")) || ctx.contains(&format!("\"architecture\": \"{oci_arch}\"")) {
+                if ctx.contains(&format!("\"architecture\":\"{oci_arch}\""))
+                    || ctx.contains(&format!("\"architecture\": \"{oci_arch}\""))
+                {
                     chosen = Some(format!("sha256:{d}"));
                     break;
                 }
             }
             rest = &rest[pos + 8..];
         }
-        let digest = chosen.ok_or_else(|| format!("registry: no manifest for architecture {oci_arch}"))?;
-        let m = curl(&["-H", &auth, "-H", accept, &format!("{base}/manifests/{digest}")])?;
+        let digest =
+            chosen.ok_or_else(|| format!("registry: no manifest for architecture {oci_arch}"))?;
+        let m = curl(&[
+            "-H",
+            &auth,
+            "-H",
+            accept,
+            &format!("{base}/manifests/{digest}"),
+        ])?;
         String::from_utf8_lossy(&m).into_owned()
     } else {
         top
     };
 
     // Extract layer list: each layer object has "digest" inside the "layers" array.
-    let layers_key = manifest.find("\"layers\"").ok_or("registry: manifest has no layers")?;
+    let layers_key = manifest
+        .find("\"layers\"")
+        .ok_or("registry: manifest has no layers")?;
     let layers_txt = &manifest[layers_key..];
     let mut layer_digests: Vec<String> = Vec::new();
     let mut rest = layers_txt;
@@ -1035,13 +1113,16 @@ fn install_from_registry(image: &str, tag: &str, oci_arch: &str, dest: &Path) ->
     let mut skipped = 0usize;
     let mut whiteouts = 0usize;
     for (i, digest) in layer_digests.iter().enumerate() {
-        let tmp = std::env::temp_dir().join(format!("runyx-layer-{}-{}.tgz", std::process::id(), i));
+        let tmp =
+            std::env::temp_dir().join(format!("runyx-layer-{}-{}.tgz", std::process::id(), i));
         curl_to_file(&["-H", &auth, &format!("{base}/blobs/{digest}")], &tmp)?;
         let got = sha256_file(&tmp).map_err(|e| e.to_string())?;
         let want = digest.trim_start_matches("sha256:");
         if got != want {
             let _ = fs::remove_file(&tmp);
-            return Err(format!("registry: layer {i} digest mismatch (got {got}, expected {want})"));
+            return Err(format!(
+                "registry: layer {i} digest mismatch (got {got}, expected {want})"
+            ));
         }
         let reader = open_decompressed(&tmp)?;
         let stats = extract_tar(reader, dest)?;
@@ -1069,7 +1150,13 @@ fn install_from_registry(image: &str, tag: &str, oci_arch: &str, dest: &Path) ->
     Ok(InstallResult {
         manifest: manifest_out,
         archive_sha256: String::new(),
-        extract: Some(ExtractStats { files, dirs: 0, links: 0, skipped, whiteouts }),
+        extract: Some(ExtractStats {
+            files,
+            dirs: 0,
+            links: 0,
+            skipped,
+            whiteouts,
+        }),
     })
 }
 
@@ -1084,7 +1171,9 @@ fn truncate(s: &str, n: usize) -> String {
 /// If the rootfs has no /etc/resolv.conf (or it is empty), mirror the host's.
 pub fn seed_resolver(rootfs: &Path) -> bool {
     let dst = rootfs.join("etc/resolv.conf");
-    let has = fs::read_to_string(&dst).map(|s| !s.trim().is_empty()).unwrap_or(false);
+    let has = fs::read_to_string(&dst)
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
     if has {
         return false;
     }
@@ -1106,7 +1195,8 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("runyx-rootfs-test-{tag}-{}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("runyx-rootfs-test-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         d
     }
@@ -1114,7 +1204,12 @@ mod tests {
     fn tar_entry(name: &str, data: &[u8], typeflag: u8, link: &str) -> Vec<u8> {
         let mut h = [0u8; 512];
         h[..name.len()].copy_from_slice(name.as_bytes());
-        h[100..107].copy_from_slice(b"0000644");
+        let mode = if typeflag == b'5' {
+            "0000755"
+        } else {
+            "0000644"
+        };
+        h[100..107].copy_from_slice(mode.as_bytes());
         let size = format!("{:011o}\0", data.len());
         h[124..136].copy_from_slice(size.as_bytes());
         h[156] = typeflag;
@@ -1134,7 +1229,7 @@ mod tests {
         if !data.is_empty() {
             out.extend_from_slice(data);
             let pad = (512 - (data.len() % 512)) % 512;
-            out.extend(std::iter::repeat(0u8).take(pad));
+            out.extend(std::iter::repeat_n(0u8, pad));
         }
         out
     }
@@ -1190,7 +1285,10 @@ mod tests {
         let stats = extract_tar(&tar[..], &d).unwrap();
         assert_eq!(stats.files, 1);
         assert_eq!(stats.links, 1);
-        assert_eq!(fs::read_to_string(d.join("etc/hostname")).unwrap(), "runyx\n");
+        assert_eq!(
+            fs::read_to_string(d.join("etc/hostname")).unwrap(),
+            "runyx\n"
+        );
         let target = fs::read_link(d.join("bin/sh")).unwrap();
         assert_eq!(target.to_string_lossy(), "../usr/bin/dash");
         let _ = fs::remove_dir_all(&d);

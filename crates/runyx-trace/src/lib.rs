@@ -164,7 +164,8 @@ impl Engine {
     pub fn run(&mut self) -> Result<RunResult, String> {
         let program = &self.cfg.program;
         let guest_path = if program.contains('/') {
-            self.mapper.normalize_guest(self.cfg.cwd.as_bytes(), program.as_bytes())
+            self.mapper
+                .normalize_guest(self.cfg.cwd.as_bytes(), program.as_bytes())
         } else {
             // Resolve bare names against the guest PATH before spawning.
             let path_env = self
@@ -173,7 +174,11 @@ impl Engine {
                 .iter()
                 .find_map(|kv| kv.strip_prefix("PATH=").map(|v| v.to_string()))
                 .unwrap_or_else(|| "/usr/bin:/bin".to_string());
-            match self.mapper.which(self.cfg.cwd.as_bytes(), path_env.as_bytes(), program.as_bytes()) {
+            match self.mapper.which(
+                self.cfg.cwd.as_bytes(),
+                path_env.as_bytes(),
+                program.as_bytes(),
+            ) {
                 Some(p) => p,
                 None => return Err(format!("runyx: {program}: command not found in guest PATH")),
             }
@@ -193,7 +198,8 @@ impl Engine {
         let c_args: Vec<CString> = self.cfg.argv.iter().map(|s| cstring(s)).collect();
         let c_env: Vec<CString> = self.cfg.env.iter().map(|s| cstring(s)).collect();
         let c_cwd = CString::new(host_cwd.clone()).map_err(|_| "bad cwd".to_string())?;
-        let c_prog_raw = CString::new(guest_path.clone()).map_err(|_| "bad guest program path".to_string())?;
+        let c_prog_raw =
+            CString::new(guest_path.clone()).map_err(|_| "bad guest program path".to_string())?;
 
         let pid = do_fork().map_err(|e| format!("fork failed: errno {e}"))?;
         if pid == 0 {
@@ -219,9 +225,11 @@ impl Engine {
                 // The tracer resumes us here; this execve is intercepted on
                 // its entry stop and rewritten for the host kernel.
                 {
-                    let mut av: Vec<*const std::os::raw::c_char> = c_args.iter().map(|s| s.as_ptr()).collect();
+                    let mut av: Vec<*const std::os::raw::c_char> =
+                        c_args.iter().map(|s| s.as_ptr()).collect();
                     av.push(std::ptr::null());
-                    let mut ev: Vec<*const std::os::raw::c_char> = c_env.iter().map(|s| s.as_ptr()).collect();
+                    let mut ev: Vec<*const std::os::raw::c_char> =
+                        c_env.iter().map(|s| s.as_ptr()).collect();
                     ev.push(std::ptr::null());
                     raw_execve(c_prog_raw.as_ptr(), av.as_ptr(), ev.as_ptr());
                 }
@@ -341,10 +349,12 @@ impl Engine {
                         t.scratch_slot = 0;
                         t.link_args = None;
                     } else {
-                        let mut t = Tracee::default();
-                        t.in_syscall = true;
-                        t.nr = nr;
-                        t.handler = info.handler;
+                        let t = Tracee {
+                            in_syscall: true,
+                            nr,
+                            handler: info.handler,
+                            ..Default::default()
+                        };
                         self.states.insert(wpid, t);
                     }
                     if info.handler != Handler::Pass {
@@ -403,12 +413,23 @@ impl Engine {
                 // before the ptrace syscall-entry stop fires. Read the
                 // seccomp siginfo and emulate the syscall in userspace.
                 let mut si = [0u8; 128];
-                let r = unsafe { runyx_sys::ptrace(0x4202 /* PTRACE_GETSIGINFO */, wpid, 0, &mut si as *mut _ as usize) };
+                let r = unsafe {
+                    runyx_sys::ptrace(
+                        0x4202, /* PTRACE_GETSIGINFO */
+                        wpid,
+                        0,
+                        &mut si as *mut _ as usize,
+                    )
+                };
                 if r == 0 {
                     let code = i32::from_le_bytes([si[8], si[9], si[10], si[11]]);
                     let scno = u32::from_le_bytes([si[24], si[25], si[26], si[27]]);
-                    self.log(format!("SIGSYS pid={wpid} si_code={code} si_syscall={scno}"));
-                    if code == 1 /* SYS_SECCOMP */ {
+                    self.log(format!(
+                        "SIGSYS pid={wpid} si_code={code} si_syscall={scno}"
+                    ));
+                    if code == 1
+                    /* SYS_SECCOMP */
+                    {
                         // The syscall was trapped by seccomp. Swallow the
                         // signal and let the normal syscall stops run; the
                         // exit path turns the failure into success where
@@ -421,15 +442,17 @@ impl Engine {
             if sig == SIGSTOP || sig == SIGTRAP {
                 // Stray stop (initial stop of a fresh clone child, or a
                 // legacy exec trap): never forward SIGTRAP/SIGSTOP blindly.
-                if !self.states.contains_key(&wpid) {
-                    self.states.insert(wpid, Tracee::default());
-                }
+                self.states.entry(wpid).or_default();
                 push_syscall(wpid, 0);
                 continue;
             }
 
             let is_job_ctl = matches!(sig, SIGTSTP | SIGTTIN | SIGTTOU | SIGSTOP);
-            let was_job_stopped = self.states.get(&wpid).map(|t| t.job_stopped).unwrap_or(false);
+            let was_job_stopped = self
+                .states
+                .get(&wpid)
+                .map(|t| t.job_stopped)
+                .unwrap_or(false);
             if is_job_ctl {
                 if was_job_stopped {
                     // group-stop notification: resume tracing without re-injecting.
@@ -477,15 +500,33 @@ impl Engine {
 
     // ── syscall entry ──────────────────────────────────────────────────────
 
-    fn on_syscall_entry(&mut self, pid: i32, regs: &mut Regs, nr: u32, name: &'static str, handler: Handler) {
+    fn on_syscall_entry(
+        &mut self,
+        pid: i32,
+        regs: &mut Regs,
+        nr: u32,
+        name: &'static str,
+        handler: Handler,
+    ) {
         match handler {
             Handler::Pass => {}
-            Handler::Path { dirfd, path, follow, flags, fake_on_eperm } => {
+            Handler::Path {
+                dirfd,
+                path,
+                follow,
+                flags,
+                fake_on_eperm,
+            } => {
                 let _ = fake_on_eperm;
                 self.translate_path_arg(pid, regs, dirfd, path, follow, flags, name);
                 let _ = nr;
             }
-            Handler::Path2 { dirfd1, path1, dirfd2, path2 } => {
+            Handler::Path2 {
+                dirfd1,
+                path1,
+                dirfd2,
+                path2,
+            } => {
                 // linkat/renameat never dereference the source's final symlink
                 // unless AT_SYMLINK_FOLLOW is passed; resolving it would rename
                 // the link target instead of the link staging file (breaks apk
@@ -505,10 +546,19 @@ impl Engine {
                     }
                 }
             }
-            Handler::Symlink { target, dirfd, path } => {
+            Handler::Symlink {
+                target,
+                dirfd,
+                path,
+            } => {
                 self.handle_symlink(pid, regs, target, dirfd, path);
             }
-            Handler::Exec { dirfd, path, argv, envp } => {
+            Handler::Exec {
+                dirfd,
+                path,
+                argv,
+                envp,
+            } => {
                 self.handle_exec(pid, regs, dirfd, path, argv, envp);
             }
             Handler::Chdir { path } => {
@@ -557,7 +607,12 @@ impl Engine {
             }
             Handler::GetGroups => {}
             Handler::GetResId { .. } => {}
-            Handler::Chown { dirfd, path, follow, flags } => {
+            Handler::Chown {
+                dirfd,
+                path,
+                follow,
+                flags,
+            } => {
                 self.translate_path_arg(pid, regs, dirfd, path, follow, flags, name);
             }
             Handler::Chroot { path } => {
@@ -580,7 +635,9 @@ impl Engine {
         // Some Android app sandboxes deny hardlink creation (SELinux/EACCES).
         // Fall back to an exclusive byte-copy so dpkg/apk backups and database
         // commits still work.
-        if matches!(handler, Handler::Path2 { .. }) && (ret == -(EACCES as i64) || ret == -(EPERM as i64)) {
+        if matches!(handler, Handler::Path2 { .. })
+            && (ret == -(EACCES as i64) || ret == -(EPERM as i64))
+        {
             let args = self.states.get(&pid).and_then(|t| t.link_args.clone());
             if let Some((src, dst)) = args {
                 let newret = emulate_link(pid, &src, &dst);
@@ -665,7 +722,10 @@ impl Engine {
                     let _ = write_regs(pid, regs);
                 }
             }
-            Handler::Path { fake_on_eperm: true, .. } => {
+            Handler::Path {
+                fake_on_eperm: true,
+                ..
+            } => {
                 if self.cfg.simulate_root && ret == -(EPERM as i64) {
                     regs.set_ret(0);
                     let _ = write_regs(pid, regs);
@@ -682,7 +742,9 @@ impl Engine {
             Some(p) => p,
             None => return b"/".to_vec(),
         };
-        self.mapper.host_to_guest(&host).unwrap_or_else(|| b"/".to_vec())
+        self.mapper
+            .host_to_guest(&host)
+            .unwrap_or_else(|| b"/".to_vec())
     }
 
     /// Guest base directory for a path argument: either AT_FDCWD / none (cwd)
@@ -705,6 +767,7 @@ impl Engine {
     /// Translate one path argument in place. Returns false (and leaves the
     /// argument untouched) if it cannot be translated, so the kernel returns
     /// its own error naturally.
+    #[allow(clippy::too_many_arguments)]
     fn translate_path_arg(
         &mut self,
         pid: i32,
@@ -726,7 +789,9 @@ impl Engine {
         // Host-runner/loader paths (outside the guest rootfs) are passed
         // through untouched so the runner can inspect itself.
         if self.host_runner.is_some()
-            && (path.starts_with(b"/data/app/") || path.starts_with(b"/data/user/0/") || path.starts_with(b"/data/data/"))
+            && (path.starts_with(b"/data/app/")
+                || path.starts_with(b"/data/user/0/")
+                || path.starts_with(b"/data/data/"))
         {
             return false;
         }
@@ -742,7 +807,10 @@ impl Engine {
                 // the host only by accident); returning here with ELOOP/ENOENT
                 // is handled by pointing at an impossible path.
                 if e == ELOOP {
-                    self.log(format!("{name}({}) -> ELOOP", String::from_utf8_lossy(&path)));
+                    self.log(format!(
+                        "{name}({}) -> ELOOP",
+                        String::from_utf8_lossy(&path)
+                    ));
                     if let Some(np) = self.write_scratch(pid, regs, b"/nonexistent/runyx-eloop\0") {
                         regs.set_arg(path_arg as usize, np);
                         let _ = write_regs(pid, regs);
@@ -770,7 +838,14 @@ impl Engine {
         }
     }
 
-    fn handle_symlink(&mut self, pid: i32, regs: &mut Regs, target_arg: u8, dirfd: Option<u8>, path_arg: u8) {
+    fn handle_symlink(
+        &mut self,
+        pid: i32,
+        regs: &mut Regs,
+        target_arg: u8,
+        dirfd: Option<u8>,
+        path_arg: u8,
+    ) {
         // Read the target; if it is an absolute guest path, rewrite it to a
         // relative path so that the host kernel resolves it inside the rootfs.
         let tptr = regs.arg(target_arg as usize);
@@ -816,7 +891,15 @@ impl Engine {
 
     // ── execve handling ────────────────────────────────────────────────────
 
-    fn handle_exec(&mut self, pid: i32, regs: &mut Regs, dirfd: Option<u8>, path_arg: u8, argv_arg: u8, envp_arg: u8) {
+    fn handle_exec(
+        &mut self,
+        pid: i32,
+        regs: &mut Regs,
+        dirfd: Option<u8>,
+        path_arg: u8,
+        argv_arg: u8,
+        envp_arg: u8,
+    ) {
         let envp_ptr = regs.arg(envp_arg as usize);
         let ptr = regs.arg(path_arg as usize);
         if ptr == 0 {
@@ -932,7 +1015,11 @@ impl Engine {
                             let mut runner_argv: Vec<Vec<u8>> = vec![interp_abs.clone()];
                             if is_glibc {
                                 runner_argv.push(b"--argv0".to_vec());
-                                runner_argv.push(argv.first().cloned().unwrap_or_else(|| pending_guest.clone()));
+                                runner_argv.push(
+                                    argv.first()
+                                        .cloned()
+                                        .unwrap_or_else(|| pending_guest.clone()),
+                                );
                                 runner_argv.push(pending_guest.clone());
                                 runner_argv.extend(argv.iter().skip(1).cloned());
                             } else {
@@ -951,7 +1038,8 @@ impl Engine {
                             });
                         }
                         let host_loader = self.mapper.translate(b"/", &interp_abs, true)?;
-                        if !std::path::Path::new(std::ffi::OsStr::from_bytes(&host_loader)).exists() {
+                        if !std::path::Path::new(std::ffi::OsStr::from_bytes(&host_loader)).exists()
+                        {
                             return Err(ENOENT);
                         }
                         // Dynamic loader trampoline: exec the guest's own
@@ -960,7 +1048,11 @@ impl Engine {
                         let mut loader_argv: Vec<Vec<u8>> = vec![interp_abs.clone()];
                         if is_glibc {
                             loader_argv.push(b"--argv0".to_vec());
-                            loader_argv.push(argv.first().cloned().unwrap_or_else(|| pending_guest.clone()));
+                            loader_argv.push(
+                                argv.first()
+                                    .cloned()
+                                    .unwrap_or_else(|| pending_guest.clone()),
+                            );
                             loader_argv.push(pending_guest.clone());
                             loader_argv.extend(argv.iter().skip(1).cloned());
                         } else {
@@ -980,7 +1072,11 @@ impl Engine {
                         runner_argv.extend(argv.iter().cloned());
                         // No interpreter: the host runner loads the static ELF directly.
                         let mut a: Vec<Vec<u8>> = vec![b"/".to_vec(), b"--argv0".to_vec()];
-                        a.push(argv.first().cloned().unwrap_or_else(|| pending_guest.clone()));
+                        a.push(
+                            argv.first()
+                                .cloned()
+                                .unwrap_or_else(|| pending_guest.clone()),
+                        );
                         a.push(pending_guest.clone());
                         a.extend(argv.iter().skip(1).cloned());
                         let _ = runner_argv;
@@ -1028,10 +1124,7 @@ impl Engine {
             out.push(0);
             if out.len() <= size {
                 let _ = write_bytes(pid, buf_ptr, &out);
-                self.log(format!(
-                    "getcwd -> {}",
-                    String::from_utf8_lossy(&guest)
-                ));
+                self.log(format!("getcwd -> {}", String::from_utf8_lossy(&guest)));
             }
         }
     }
@@ -1078,7 +1171,6 @@ impl Engine {
     }
 }
 
-
 /// Emulate a failed linkat by creating an exclusive copy of the source.
 fn emulate_link(pid: i32, src: &[u8], dst: &[u8]) -> i64 {
     use std::io::{Read, Write};
@@ -1107,7 +1199,11 @@ fn emulate_link(pid: i32, src: &[u8], dst: &[u8]) -> i64 {
         Ok(f) => f,
         Err(e) => return -(e.raw_os_error().unwrap_or(EACCES) as i64),
     };
-    let mut output = match std::fs::OpenOptions::new().write(true).create_new(true).open(dst_path) {
+    let mut output = match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dst_path)
+    {
         Ok(f) => f,
         Err(e) => return -(e.raw_os_error().unwrap_or(EACCES) as i64),
     };
@@ -1122,7 +1218,10 @@ fn emulate_link(pid: i32, src: &[u8], dst: &[u8]) -> i64 {
             return -(EIO as i64);
         }
     }
-    let _ = fs::set_permissions(dst_path, fs::Permissions::from_mode(meta.permissions().mode()));
+    let _ = fs::set_permissions(
+        dst_path,
+        fs::Permissions::from_mode(meta.permissions().mode()),
+    );
     0
 }
 
@@ -1165,7 +1264,12 @@ struct BlobLayout {
 }
 
 /// Lay out: [filename\0][argv strings][argv ptrs + NULL][env strings][env ptrs + NULL].
-fn layout_exec_blob(base: u64, filename: &[u8], argv: &[Vec<u8>], env: &[Vec<u8>]) -> Option<BlobLayout> {
+fn layout_exec_blob(
+    base: u64,
+    filename: &[u8],
+    argv: &[Vec<u8>],
+    env: &[Vec<u8>],
+) -> Option<BlobLayout> {
     let mut out: Vec<u8> = Vec::new();
     out.extend_from_slice(filename);
     out.push(0);
@@ -1175,7 +1279,7 @@ fn layout_exec_blob(base: u64, filename: &[u8], argv: &[Vec<u8>], env: &[Vec<u8>
         out.extend_from_slice(a);
         out.push(0);
     }
-    while out.len() % 8 != 0 {
+    while !out.len().is_multiple_of(8) {
         out.push(0);
     }
     let argv_table_offset = out.len();
@@ -1189,7 +1293,7 @@ fn layout_exec_blob(base: u64, filename: &[u8], argv: &[Vec<u8>], env: &[Vec<u8>
         out.extend_from_slice(e);
         out.push(0);
     }
-    while out.len() % 8 != 0 {
+    while !out.len().is_multiple_of(8) {
         out.push(0);
     }
     let envp_table_offset = out.len();
@@ -1212,7 +1316,6 @@ fn layout_exec_blob(base: u64, filename: &[u8], argv: &[Vec<u8>], env: &[Vec<u8>
 
 use std::os::unix::ffi::OsStrExt;
 
-
 /// PTRACE_GET_SYSCALL_INFO (Linux >= 5.3). Returns (is_entry, syscall_nr).
 /// `None` if the kernel does not support the request.
 fn get_syscall_info(pid: i32) -> Option<(bool, u32)> {
@@ -1223,7 +1326,7 @@ fn get_syscall_info(pid: i32) -> Option<(bool, u32)> {
         ptrace(
             PTRACE_GET_SYSCALL_INFO,
             pid,
-            buf.len() as usize,
+            buf.len(),
             buf.as_mut_ptr() as usize,
         )
     };
@@ -1272,10 +1375,7 @@ fn write_bytes(pid: i32, addr: u64, data: &[u8]) -> Result<(), i32> {
         let mut word = if word_off == 0 && take == 8 {
             0u64
         } else {
-            match ptrace_word(PTRACE_PEEKDATA, pid, aligned as usize) {
-                Ok(w) => w,
-                Err(_) => 0u64, // unmapped scratch page: zero-fill is fine here
-            }
+            ptrace_word(PTRACE_PEEKDATA, pid, aligned as usize).unwrap_or_default()
         };
         let mut bytes = word.to_ne_bytes();
         bytes[word_off..word_off + take].copy_from_slice(&data[off..off + take]);

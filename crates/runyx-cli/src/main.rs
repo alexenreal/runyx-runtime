@@ -178,7 +178,10 @@ fn cmd_doctor() -> Result<i32, String> {
 
     // ptrace self-test
     match ptrace_selftest() {
-        Ok(()) => ok("ptrace", "can trace a child process (TRACEME + SETOPTIONS + SYSCALL stops)"),
+        Ok(()) => ok(
+            "ptrace",
+            "can trace a child process (TRACEME + SETOPTIONS + SYSCALL stops)",
+        ),
         Err(e) => {
             bad("ptrace", &e);
             problems += 1;
@@ -194,17 +197,28 @@ fn cmd_doctor() -> Result<i32, String> {
         if found {
             ok(&format!("tool:{tool}"), "found");
         } else {
-            warn(&format!("tool:{tool}"), "missing — needed for `runyx install` / import of compressed archives");
+            warn(
+                &format!("tool:{tool}"),
+                "missing — needed for `runyx install` / import of compressed archives",
+            );
         }
     }
 
     // installed rootfses
     let dir = rootfs_dir();
     if !dir.is_dir() {
-        warn("rootfs-home", &format!("{} (no rootfses installed yet)", dir.display()));
+        warn(
+            "rootfs-home",
+            &format!("{} (no rootfses installed yet)", dir.display()),
+        );
     } else {
         let entries: Vec<_> = fs::read_dir(&dir)
-            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect()
+            })
             .unwrap_or_default();
         if entries.is_empty() {
             warn("rootfs-home", &format!("{} (empty)", dir.display()));
@@ -212,7 +226,10 @@ fn cmd_doctor() -> Result<i32, String> {
         for r in entries {
             let issues = rootfs::validate(&r);
             if issues.is_empty() {
-                ok(&format!("rootfs:{}", r.file_name().unwrap().to_string_lossy()), "valid");
+                ok(
+                    &format!("rootfs:{}", r.file_name().unwrap().to_string_lossy()),
+                    "valid",
+                );
             } else {
                 warn(
                     &format!("rootfs:{}", r.file_name().unwrap().to_string_lossy()),
@@ -300,11 +317,20 @@ fn ptrace_selftest() -> Result<(), String> {
 }
 
 fn cmd_capabilities() -> Result<i32, String> {
-    let arch = runyx_arch::Arch::current().map(|a| a.name()).unwrap_or("unknown");
+    let arch = runyx_arch::Arch::current()
+        .map(|a| a.name())
+        .unwrap_or("unknown");
     let ptrace_ok = ptrace_selftest().is_ok();
     println!("runyx {VERSION}");
     println!("arch={arch}");
-    println!("ptrace={}", if ptrace_ok { "available" } else { "unavailable" });
+    println!(
+        "ptrace={}",
+        if ptrace_ok {
+            "available"
+        } else {
+            "unavailable"
+        }
+    );
     println!("rootfs_translation=true");
     println!("elf_dynamic_trampoline=true");
     println!("bind_mappings=true");
@@ -327,7 +353,13 @@ fn cmd_info() -> Result<i32, String> {
     for (name, path) in entries {
         let m = rootfs::Manifest::load(&path);
         match m {
-            Some(m) => println!("  {name}: {} {} ({}) @ {}", m.distro, m.release, m.arch, path.display()),
+            Some(m) => println!(
+                "  {name}: {} {} ({}) @ {}",
+                m.distro,
+                m.release,
+                m.arch,
+                path.display()
+            ),
             None => println!("  {name}: (no manifest) @ {}", path.display()),
         }
     }
@@ -356,7 +388,10 @@ fn cmd_list() -> Result<i32, String> {
         println!("install one with: runyx install debian");
         return Ok(0);
     }
-    println!("{:<16} {:<10} {:<12} {:<8} {}", "NAME", "DISTRO", "RELEASE", "ARCH", "PATH");
+    println!(
+        "{:<16} {:<10} {:<12} {:<8} PATH",
+        "NAME", "DISTRO", "RELEASE", "ARCH"
+    );
     for (name, path) in entries {
         let mut m = rootfs::Manifest::load(&path).unwrap_or_default();
         // Backfill metadata for rootfses imported before os-release detection.
@@ -381,7 +416,11 @@ fn cmd_list() -> Result<i32, String> {
             "{:<16} {:<10} {:<12} {:<8} {}",
             name,
             if m.distro.is_empty() { "?" } else { &m.distro },
-            if m.release.is_empty() { "?" } else { &m.release },
+            if m.release.is_empty() {
+                "?"
+            } else {
+                &m.release
+            },
             if m.arch.is_empty() { "?" } else { &m.arch },
             path.display()
         );
@@ -409,18 +448,28 @@ fn cmd_install(args: &[String]) -> Result<i32, String> {
         }
         i += 1;
     }
-    let distro = distro.ok_or("usage: runyx install <debian|ubuntu|alpine> [--name NAME] [--rootfs DIR]")?;
-    let dest = dest_opt.unwrap_or_else(|| rootfs_dir().join(name_opt.clone().unwrap_or_else(|| distro.clone())));
+    let distro =
+        distro.ok_or("usage: runyx install <debian|ubuntu|alpine> [--name NAME] [--rootfs DIR]")?;
+    let dest = dest_opt
+        .unwrap_or_else(|| rootfs_dir().join(name_opt.clone().unwrap_or_else(|| distro.clone())));
     if dest.exists() {
-        let nonempty = fs::read_dir(&dest).map(|mut rd| rd.next().is_some()).unwrap_or(false);
+        let nonempty = fs::read_dir(&dest)
+            .map(|mut rd| rd.next().is_some())
+            .unwrap_or(false);
         if nonempty {
-            return Err(format!("{} already exists and is not empty", dest.display()));
+            return Err(format!(
+                "{} already exists and is not empty",
+                dest.display()
+            ));
         }
     }
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
-    eprintln!("runyx: fetching {distro} rootfs for {}...", std::env::consts::ARCH);
+    eprintln!(
+        "runyx: fetching {distro} rootfs for {}...",
+        std::env::consts::ARCH
+    );
     let res = rootfs::install_distro(&distro, &dest)?;
     eprintln!(
         "runyx: installed {} {} into {}",
@@ -468,14 +517,23 @@ fn cmd_import(args: &[String]) -> Result<i32, String> {
     }
     let dest = rootfs_dir().join(name);
     if dest.exists() {
-        let nonempty = fs::read_dir(&dest).map(|mut rd| rd.next().is_some()).unwrap_or(false);
+        let nonempty = fs::read_dir(&dest)
+            .map(|mut rd| rd.next().is_some())
+            .unwrap_or(false);
         if nonempty {
-            return Err(format!("{} already exists and is not empty", dest.display()));
+            return Err(format!(
+                "{} already exists and is not empty",
+                dest.display()
+            ));
         }
     }
     fs::create_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     let sha = rootfs::sha256_file(&archive).unwrap_or_default();
-    eprintln!("runyx: importing {} (sha256 {})...", archive.display(), &sha[..sha.len().min(16)]);
+    eprintln!(
+        "runyx: importing {} (sha256 {})...",
+        archive.display(),
+        &sha[..sha.len().min(16)]
+    );
     let stats = match rootfs::import_archive(&archive, &dest) {
         Ok(s) => s,
         Err(e) => {
@@ -511,7 +569,11 @@ fn cmd_import(args: &[String]) -> Result<i32, String> {
         stats.dirs,
         stats.links,
         stats.skipped,
-        if seeded { " (seeded /etc/resolv.conf)" } else { "" }
+        if seeded {
+            " (seeded /etc/resolv.conf)"
+        } else {
+            ""
+        }
     );
     let issues = rootfs::validate(&dest);
     if !issues.is_empty() {
@@ -537,7 +599,10 @@ fn cmd_remove(args: &[String]) -> Result<i32, String> {
             return Err("refusing to remove: cannot verify rootfs home".into());
         }
     }
-    eprintln!("runyx: removing {} (this deletes all data inside the rootfs)", path.display());
+    eprintln!(
+        "runyx: removing {} (this deletes all data inside the rootfs)",
+        path.display()
+    );
     fs::remove_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     eprintln!("runyx: removed");
     Ok(0)
@@ -653,7 +718,8 @@ fn parse_run_opts(args: &[String], allow_command: bool) -> Result<RunOpts, Strin
             }
             "--bind" => {
                 i += 1;
-                o.binds.push(args.get(i).ok_or("--bind needs HOST:GUEST")?.clone());
+                o.binds
+                    .push(args.get(i).ok_or("--bind needs HOST:GUEST")?.clone());
             }
             "--cwd" => {
                 i += 1;
@@ -684,8 +750,17 @@ fn parse_run_opts(args: &[String], allow_command: bool) -> Result<RunOpts, Strin
     Ok(o)
 }
 
-fn build_config(opts: &RunOpts, rootfs_path: &Path, argv: Vec<String>, program: String, stdio: StdioMode) -> Result<Config, String> {
-    let rootfs_str = rootfs_path.to_str().ok_or("rootfs path is not valid UTF-8")?.to_string();
+fn build_config(
+    opts: &RunOpts,
+    rootfs_path: &Path,
+    argv: Vec<String>,
+    program: String,
+    stdio: StdioMode,
+) -> Result<Config, String> {
+    let rootfs_str = rootfs_path
+        .to_str()
+        .ok_or("rootfs path is not valid UTF-8")?
+        .to_string();
     let mut binds = default_binds(&rootfs_str);
     binds.extend(parse_binds(&opts.binds)?);
     let cwd = match &opts.cwd {

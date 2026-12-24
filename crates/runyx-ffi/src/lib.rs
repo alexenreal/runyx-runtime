@@ -31,7 +31,7 @@ fn write_buf(dst: *mut c_char, len: usize, text: &str) -> c_int {
         return RUNYX_ERR_BUFFER;
     }
     unsafe {
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst as *mut u8, bytes.len());
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
         *dst.add(bytes.len()) = 0;
     }
     RUNYX_OK
@@ -183,7 +183,11 @@ pub unsafe extern "C" fn runyx_run(
         }
         let guest_cwd = if cwd.is_null() {
             let candidate = Path::new(&rootfs_s).join("root");
-            if candidate.is_dir() { "/root".to_string() } else { "/".to_string() }
+            if candidate.is_dir() {
+                "/root".to_string()
+            } else {
+                "/".to_string()
+            }
         } else {
             match cstr(cwd) {
                 Ok(c) if c.starts_with('/') => c.to_string(),

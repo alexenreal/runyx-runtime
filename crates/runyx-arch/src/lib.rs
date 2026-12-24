@@ -111,7 +111,14 @@ pub fn read_regs(pid: i32) -> Result<Regs, i32> {
             iov_base: &mut raw as *mut _ as *mut c_void,
             iov_len: std::mem::size_of::<Aarch64Regs>(),
         };
-        let r = unsafe { ptrace(PTRACE_GETREGSET, pid, NT_PRSTATUS as usize, &mut iov as *mut _ as usize) };
+        let r = unsafe {
+            ptrace(
+                PTRACE_GETREGSET,
+                pid,
+                NT_PRSTATUS as usize,
+                &mut iov as *mut _ as usize,
+            )
+        };
         if r < 0 {
             return Err(errno());
         }
@@ -164,7 +171,12 @@ pub fn write_regs(pid: i32, regs: &Regs) -> Result<(), i32> {
                 iov_len: std::mem::size_of::<Aarch64Regs>(),
             };
             let res = unsafe {
-                ptrace(PTRACE_SETREGSET, pid, NT_PRSTATUS as usize, &mut iov as *mut IoVec as usize)
+                ptrace(
+                    PTRACE_SETREGSET,
+                    pid,
+                    NT_PRSTATUS as usize,
+                    &mut iov as *mut IoVec as usize,
+                )
             };
             if res < 0 {
                 Err(errno())
@@ -182,9 +194,7 @@ pub fn write_regs(pid: i32, regs: &Regs) -> Result<(), i32> {
             r.r8 = regs.args[4];
             r.r9 = regs.args[5];
             r.rax = regs.ret;
-            let res = unsafe {
-                ptrace(PTRACE_SETREGS, pid, 0usize, &r as *const X86Regs as usize)
-            };
+            let res = unsafe { ptrace(PTRACE_SETREGS, pid, 0usize, &r as *const X86Regs as usize) };
             if res < 0 {
                 Err(errno())
             } else {
@@ -244,7 +254,9 @@ pub enum Handler {
     /// getgroups -> 0 (empty supplementary group list under simulated root).
     GetGroups,
     /// getresuid / getresgid: write simulated ids to three u32 pointers.
-    GetResId { gid: bool },
+    GetResId {
+        gid: bool,
+    },
     /// chown family: translate path, then force success under simulated root.
     Chown {
         dirfd: Option<u8>,
@@ -272,16 +284,38 @@ pub enum Handler {
 // ── tiny helpers to keep the tables readable ────────────────────────────────
 
 const fn p(dirfd: Option<u8>, path: u8, follow: bool) -> Handler {
-    Handler::Path { dirfd, path, follow, flags: None, fake_on_eperm: false }
+    Handler::Path {
+        dirfd,
+        path,
+        follow,
+        flags: None,
+        fake_on_eperm: false,
+    }
 }
 const fn pf(dirfd: Option<u8>, path: u8, follow: bool, flags: u8) -> Handler {
-    Handler::Path { dirfd, path, follow, flags: Some(flags), fake_on_eperm: false }
+    Handler::Path {
+        dirfd,
+        path,
+        follow,
+        flags: Some(flags),
+        fake_on_eperm: false,
+    }
 }
 const fn exec(dirfd: Option<u8>, path: u8, argv: u8, envp: u8) -> Handler {
-    Handler::Exec { dirfd, path, argv, envp }
+    Handler::Exec {
+        dirfd,
+        path,
+        argv,
+        envp,
+    }
 }
 const fn chown(dirfd: Option<u8>, path: u8, follow: bool, flags: Option<u8>) -> Handler {
-    Handler::Chown { dirfd, path, follow, flags }
+    Handler::Chown {
+        dirfd,
+        path,
+        follow,
+        flags,
+    }
 }
 
 /// Canonical syscall identity, arch-independent.
