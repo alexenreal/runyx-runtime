@@ -114,7 +114,7 @@ impl PathMapper {
         let rootfs = normalize_root_str(rootfs.as_bytes());
         // Drop binds that collide with the rootfs itself or are malformed.
         binds.retain(|b| b.guest.starts_with(b"/") && b.host.starts_with(b"/"));
-        binds.sort_by(|a, b| b.guest.len().cmp(&a.guest.len()));
+        binds.sort_by_key(|b| std::cmp::Reverse(b.guest.len()));
         PathMapper { rootfs, binds }
     }
 

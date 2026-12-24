@@ -31,7 +31,7 @@ fn write_buf(dst: *mut c_char, len: usize, text: &str) -> c_int {
         return RUNYX_ERR_BUFFER;
     }
     unsafe {
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+        std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst.cast::<u8>(), bytes.len());
         *dst.add(bytes.len()) = 0;
     }
     RUNYX_OK

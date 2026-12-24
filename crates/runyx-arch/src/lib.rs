@@ -122,15 +122,21 @@ pub fn read_regs(pid: i32) -> Result<Regs, i32> {
         if r < 0 {
             return Err(errno());
         }
-        let mut regs = Regs::default();
-        regs.nr = raw.regs[8];
-        for i in 0..6 {
-            regs.args[i] = raw.regs[i];
-        }
-        regs.ret = raw.regs[0];
-        regs.sp = raw.sp;
-        regs.pc = raw.pc;
-        regs.raw = RawRegs::Aarch64(raw);
+        let regs = Regs {
+            nr: raw.regs[8],
+            args: [
+                raw.regs[0],
+                raw.regs[1],
+                raw.regs[2],
+                raw.regs[3],
+                raw.regs[4],
+                raw.regs[5],
+            ],
+            ret: raw.regs[0],
+            sp: raw.sp,
+            pc: raw.pc,
+            raw: RawRegs::Aarch64(raw),
+        };
         Ok(regs)
     }
     #[cfg(target_arch = "x86_64")]
@@ -140,13 +146,14 @@ pub fn read_regs(pid: i32) -> Result<Regs, i32> {
         if r < 0 {
             return Err(errno());
         }
-        let mut regs = Regs::default();
-        regs.nr = raw.orig_rax;
-        regs.args = [raw.rdi, raw.rsi, raw.rdx, raw.r10, raw.r8, raw.r9];
-        regs.ret = raw.rax;
-        regs.sp = raw.rsp;
-        regs.pc = raw.rip;
-        regs.raw = RawRegs::X86_64(raw);
+        let regs = Regs {
+            nr: raw.orig_rax,
+            args: [raw.rdi, raw.rsi, raw.rdx, raw.r10, raw.r8, raw.r9],
+            ret: raw.rax,
+            sp: raw.rsp,
+            pc: raw.rip,
+            raw: RawRegs::X86_64(raw),
+        };
         Ok(regs)
     }
     #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
