@@ -119,6 +119,7 @@ pub const O_APPEND: c_int = 0o2000;
 pub const O_DIRECTORY: c_int = 0o200000;
 pub const O_NOFOLLOW: c_int = 0o400000;
 pub const O_CLOEXEC: c_int = 0o2000000;
+pub const O_NOCTTY: c_int = 0o400;
 
 pub const AT_FDCWD: c_int = -100;
 pub const AT_SYMLINK_NOFOLLOW: c_int = 0x100;
@@ -169,6 +170,8 @@ pub const FD_CLOEXEC: c_int = 1;
 // poll
 pub const POLLIN: i16 = 1;
 pub const POLLOUT: i16 = 4;
+pub const POLLHUP: i16 = 0x10;
+pub const POLLERR: i16 = 0x8;
 
 // termios flags (Linux asm-generic values)
 pub const IGNBRK: c_uint = 0o1;
@@ -190,9 +193,11 @@ pub const PARENB: c_uint = 0o400;
 pub const CS8: c_uint = 0o60;
 pub const VMIN: c_int = 6;
 pub const VTIME: c_int = 5;
+pub const TCSANOW: c_int = 0;
+pub const TCSAFLUSH: c_int = 2;
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Termios {
     pub c_iflag: c_uint,
     pub c_oflag: c_uint,
@@ -308,6 +313,7 @@ extern "C" {
     pub fn signal(sig: c_int, handler: usize) -> usize;
     pub fn isatty(fd: c_int) -> c_int;
     pub fn close(fd: c_int) -> c_int;
+    pub fn open(path: *const c_char, flags: c_int, ...) -> c_int;
     pub fn read(fd: c_int, buf: *mut c_void, count: usize) -> isize;
     pub fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
     pub fn dup2(oldfd: c_int, newfd: c_int) -> c_int;

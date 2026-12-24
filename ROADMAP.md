@@ -41,7 +41,7 @@ the listed platforms.
   loader app.
 - **2026-12-24:** adb-shell validation done on SM-A175F (Android 17) with
   static aarch64 build: import, `/bin/sh`, `id` = uid 0, `apk add htop`, `apt-get
-  update/install hello`. App-sandbox domain and NDK build still open.
+  update/install hello`. App-sandbox domain and NDK build still open; interactive PTY (`login` / `run --pty`) validated on device (`/dev/pts/1`).
 - Exit (remaining): app-context/APK-embedded run log; NDK cross-compile in CI.
 
 ## Phase 5 — Secondary architectures (planned)

@@ -76,10 +76,28 @@ an APK host or equivalent embedding.
 4. **Host build artifacts**: static glibc build is 1.26 MB and executes on the
    device shell without an NDK.
 
+## PTY validation
+
+`runyx login alpine` (new PTY path in the static build) over adb shell with
+piped input:
+
+```
+~ # id
+uid=0(root) gid=0(root)
+~ # echo DEVICE-PTY-OK
+DEVICE-PTY-OK
+~ # tty
+/dev/pts/1
+~ # exit
+```
+
+The guest sees a real controlling PTY (`/dev/pts/1`). This matches the host
+result (`script -qec "runyx login alpine"`, `/dev/pts/1`/`RUNPTY-OK`).
+
 ## Remaining for Milestone 4
 
 - Build with the Android NDK (`aarch64-linux-android`), ideally bionic-linked
   for app embedding, and run inside an app context.
 - Verify app-sandbox seccomp/SELinux behavior differs or matches shell domain
   (privileged syscalls, exec of app-private files, hardlinks).
-- Interactive `login` PTY test over adb.
+- ~~Interactive `login` PTY test over adb.~~ Done 2026-12-24 (see above).

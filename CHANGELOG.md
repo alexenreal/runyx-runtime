@@ -33,6 +33,14 @@ First working runtime milestone.
   `TECHNICAL_DECISIONS`, `BUILDING`, `TESTING`, `SECURITY`, `CONTRIBUTING`,
   research notes, CI workflow, MIT license.
 
+### Added
+
+- Real PTY sessions for `runyx login` and `runyx run --pty`: pty allocation
+  via `posix_openpt`/`ptsname_r`, raw-mode + winsize forwarding through a
+  forked `poll` relay, and guest `setsid`/`TIOCSCTTY`/`dup2`.
+- Verified on host (piped and real tty via `script`) and on the SM-A175F
+  adb shell (`tty` → `/dev/pts/1`, `uid=0(root)`).
+
 ### Changed
 
 - Rootfs metadata: `import` now detects distro/release from guest

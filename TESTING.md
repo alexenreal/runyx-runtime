@@ -240,3 +240,44 @@ an Android app sandbox (per-app seccomp filters, `untrusted_app` exec policy,
 app-private storage) — that requires an APK/embedded host and remains open in
 Milestone 4. `runyx doctor` reports missing `curl`/`xz` on the device shell and
 a blank kernel line (`uname -r` detection gap).
+
+
+## Interactive PTY (`login` / `run --pty`)
+
+`runyx login` (and `runyx run --pty`) now runs the guest on a real PTY:
+`posix_openpt`/`grantpt`/`unlockpt`/`ptsname_r`, raw mode on the caller's
+terminal when stdin is a tty, a forked `poll` relay forwarding stdin/stdout and
+`TIOCSWINSZ`, and `setsid` + `TIOCSCTTY` + `dup2` on the guest side.
+
+Verified locally and on the SM-A175F device:
+
+```sh
+# local host, piped stdin (non-tty path)
+printf 'id\necho PTY-OK\nexit\n' | runyx login alpine
+# id
+# echo PTY-OK
+# exit
+# ~ # id
+# uid=0(root) gid=0(root)
+# ~ # echo PTY-OK
+# PTY-OK
+# ~ # exit
+
+# local host, real tty via util-linux script
+printf 'id\nexit\n' | script -qec "runyx login alpine" /dev/null
+# ~ # id / uid=0(root) gid=0(root)
+
+# local host, --pty on run
+printf 'id\nexit\n' | runyx run --pty alpine -- /bin/sh -c 'tty; echo RUNPTY-OK'
+# /dev/pts/1
+# RUNPTY-OK
+
+# physical device (adb shell), piped stdin
+adb shell 'printf "id\necho DEVICE-PTY-OK\ntty\nexit\n" | RUNYX_HOME=/data/local/tmp/runyx-home /data/local/tmp/runyx login alpine'
+# ~ # id            -> uid=0(root) gid=0(root)
+# ~ # echo DEVICE-PTY-OK -> DEVICE-PTY-OK
+# ~ # tty           -> /dev/pts/1
+```
+
+Note: `runyx login` does not exec `/bin/login`; it launches an interactive
+shell (`/bin/bash` or `/bin/sh` as login shell `-sh`) attached to the PTY.

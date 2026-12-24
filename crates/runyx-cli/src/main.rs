@@ -4,6 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod pty;
+
 use runyx_path::Binding;
 use runyx_rootfs as rootfs;
 use runyx_trace::{default_binds, Config, Engine, RunResult, StdioMode};
@@ -826,7 +828,11 @@ fn cmd_run(args: &[String]) -> Result<i32, String> {
     let program = opts.command[0].clone();
     let argv = opts.command.clone();
     let cfg = build_config(&opts, &rootfs_path, argv, program, StdioMode::Inherit)?;
-    execute(cfg)
+    if opts.pty {
+        execute_pty(cfg)
+    } else {
+        execute(cfg)
+    }
 }
 
 fn cmd_login(args: &[String]) -> Result<i32, String> {
@@ -850,14 +856,27 @@ fn cmd_login(args: &[String]) -> Result<i32, String> {
     };
     let argv = vec![argv0];
     let cfg = build_config(&opts, &rootfs_path, argv, program, StdioMode::Inherit)?;
-    execute(cfg)
+    execute_pty(cfg)
 }
 
-fn execute(cfg: Config) -> Result<i32, String> {
+fn run_engine(cfg: Config) -> Result<i32, String> {
     // Ensure the resolver config exists for guest networking.
     let root = PathBuf::from(&cfg.rootfs);
     rootfs::seed_resolver(&root);
     let mut engine = Engine::new(cfg)?;
     let result: RunResult = engine.run()?;
     Ok(result.exit_code)
+}
+
+fn execute(cfg: Config) -> Result<i32, String> {
+    run_engine(cfg)
+}
+
+fn execute_pty(mut cfg: Config) -> Result<i32, String> {
+    let (master, slave) = pty::open_pty()?;
+    let session = pty::start(master, slave)?;
+    cfg.stdio = StdioMode::Pty(session.slave);
+    let result = run_engine(cfg);
+    pty::finish(session);
+    result
 }
