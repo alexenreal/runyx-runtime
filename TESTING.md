@@ -17,11 +17,11 @@ launcher cannot spawn executables in this sandbox; see BUILDING.md):
 | Target | Result |
 |--------|--------|
 | `runyx-path` | 12 passed |
-| `runyx-rootfs` | 6 passed |
+| `runyx-rootfs` | 7 passed |
 | `runyx-elf` | 4 passed |
 | `runyx-arch`, `runyx-cli`, `runyx-ffi`, `runyx-sys`, `runyx-trace` | 0 tests (compile and link clean) |
 
-Total: 22 passed, 0 failed. `runyx-path` tests cover absolute/relative
+Total: 23 passed, 0 failed. `runyx-path` tests cover absolute/relative
 mapping, bind precedence, `..` clamping, symlink resolution and loops,
 `O_NOFOLLOW`, `host_to_guest`, and relative guest path computation.
 `runyx-rootfs` tests cover SHA-256 vectors, tar extraction (regular files,

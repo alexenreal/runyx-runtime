@@ -358,7 +358,25 @@ fn cmd_list() -> Result<i32, String> {
     }
     println!("{:<16} {:<10} {:<12} {:<8} {}", "NAME", "DISTRO", "RELEASE", "ARCH", "PATH");
     for (name, path) in entries {
-        let m = rootfs::Manifest::load(&path).unwrap_or_default();
+        let mut m = rootfs::Manifest::load(&path).unwrap_or_default();
+        // Backfill metadata for rootfses imported before os-release detection.
+        if m.distro.is_empty() || m.distro == "imported" || m.release.is_empty() {
+            let (d, r) = rootfs::detect_os(&path);
+            if m.distro.is_empty() || m.distro == "imported" {
+                m.distro = d;
+            }
+            if m.release.is_empty() {
+                m.release = r;
+            }
+            if m.arch.is_empty() || m.arch == "unknown" {
+                if let Some(a) = rootfs::detect_arch(&path) {
+                    m.arch = a.into();
+                }
+            }
+            if !m.arch.is_empty() && m.format != 0 {
+                let _ = m.save(&path);
+            }
+        }
         println!(
             "{:<16} {:<10} {:<12} {:<8} {}",
             name,
@@ -465,11 +483,15 @@ fn cmd_import(args: &[String]) -> Result<i32, String> {
             return Err(format!("import failed: {e}"));
         }
     };
+    let (detected_distro, detected_release) = rootfs::detect_os(&dest);
+    let detected_arch = rootfs::detect_arch(&dest)
+        .or(rootfs::host_arch())
+        .unwrap_or("unknown");
     let m = rootfs::Manifest {
         format: 1,
-        distro: "imported".into(),
-        release: String::new(),
-        arch: rootfs::host_arch().unwrap_or("unknown").into(),
+        distro: detected_distro,
+        release: detected_release,
+        arch: detected_arch.into(),
         created_at: format!(
             "unix:{}",
             std::time::SystemTime::now()

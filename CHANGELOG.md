@@ -33,6 +33,13 @@ First working runtime milestone.
   `TECHNICAL_DECISIONS`, `BUILDING`, `TESTING`, `SECURITY`, `CONTRIBUTING`,
   research notes, CI workflow, MIT license.
 
+### Changed
+
+- Rootfs metadata: `import` now detects distro/release from guest
+  `/etc/os-release` and arch from the shell ELF header; `list` backfills
+  existing manifests (`alpine 3.25.1 aarch64`, `debian bookworm aarch64`).
+- CI workflow gained `workflow_dispatch`.
+
 ### Verified in 0.1.0
 
 - `runyx doctor` all checks pass on aarch64 Android-kernel host.
@@ -43,7 +50,7 @@ First working runtime milestone.
   `apk add --no-cache htop` + `htop --version`, `apk add --no-cache tree` +
   `tree --version` (exit 0, `OK: 8500 KiB in 17 packages`).
 - C ABI example compiled against `librunyx.a` and ran a guest command.
-- 22 unit tests pass (`runyx-path` 12, `runyx-rootfs` 6, `runyx-elf` 4).
+- 23 unit tests pass (`runyx-path` 12, `runyx-rootfs` 7, `runyx-elf` 4).
 
 ### Verified on a physical Android device (adb shell)
 

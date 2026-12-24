@@ -81,7 +81,7 @@ export RUNYX_HOME="$HOME/.local/share/runyx"
   aarch64 binary: Alpine `apk add --no-cache htop` → `OK: 9589 KiB in 20
   packages`, `htop 3.5.3`; Debian `apt-get update` and `apt-get install
   hello` → exit 0, `Hello, world!`, `uid=0(root)`.
-- 22 unit tests pass (path mapping 12, rootfs 6, ELF 4).
+- 23 unit tests pass (path mapping 12, rootfs 7, ELF 4).
 
 See [TESTING.md](TESTING.md) for the exact commands and observed results,
 including what still fails.

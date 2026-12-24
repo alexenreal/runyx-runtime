@@ -180,6 +180,89 @@ fn runyx_elf_probe(b: &[u8]) -> Option<u16> {
     }
 }
 
+/// Read `etc/os-release` inside a rootfs and return (distro, release).
+/// `distro` is the os-release `ID` when present (e.g. "debian", "alpine"),
+/// otherwise the first word of `NAME` lowercased. `release` prefers
+/// `VERSION_CODENAME` then `VERSION_ID`.
+pub fn detect_os(rootfs: &Path) -> (String, String) {
+    let mut text = fs::read_to_string(rootfs.join("etc/os-release")).unwrap_or_default();
+    if text.trim().is_empty() {
+        text = fs::read_to_string(rootfs.join("usr/lib/os-release")).unwrap_or_default();
+    }
+    let mut id = String::new();
+    let mut name = String::new();
+    let mut version_id = String::new();
+    let mut codename = String::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let v = v.trim().trim_matches('"').trim_matches('\'').trim();
+        match k.trim() {
+            "ID" => id = v.to_string(),
+            "NAME" => name = v.to_string(),
+            "VERSION_ID" => version_id = v.to_string(),
+            "VERSION_CODENAME" => codename = v.to_string(),
+            _ => {}
+        }
+    }
+    let distro = if !id.is_empty() {
+        id.to_lowercase()
+    } else if !name.is_empty() {
+        name.split_whitespace().next().unwrap_or("").to_lowercase()
+    } else {
+        "imported".to_string()
+    };
+    let release = if !codename.is_empty() {
+        codename
+    } else {
+        version_id
+    };
+    (distro, release)
+}
+
+/// Detect the guest architecture by reading the ELF header of the shell
+/// (`/bin/sh`, following symlinks inside the rootfs).
+pub fn detect_arch(rootfs: &Path) -> Option<&'static str> {
+    let mut candidate = rootfs.join("bin/sh");
+    if !candidate.exists() {
+        candidate = rootfs.join("usr/bin/sh");
+    }
+    let mut path = candidate;
+    for _ in 0..8 {
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(_) => return None,
+        };
+        if meta.file_type().is_symlink() {
+            let target = fs::read_link(&path).ok()?;
+            let next = if target.is_absolute() {
+                rootfs.join(target.strip_prefix("/").ok()?)
+            } else {
+                path.parent()?.join(target)
+            };
+            path = next;
+            continue;
+        }
+        let bytes = fs::read(&path).ok()?;
+        if bytes.len() < 20 || &bytes[0..4] != b"\x7fELF" {
+            return None;
+        }
+        let machine = u16::from_le_bytes([bytes[18], bytes[19]]);
+        return match machine {
+            0xB7 => Some("aarch64"),
+            0x3E => Some("x86_64"),
+            0x28 => Some("arm"),
+            0xF3 => Some("riscv64"),
+            0x03 => Some("x86"),
+            _ => None,
+        };
+    }
+    None
+}
+
 pub fn host_arch() -> Option<&'static str> {
     #[cfg(target_arch = "aarch64")]
     {
@@ -1142,5 +1225,29 @@ mod tests {
         let m2 = Manifest::from_json(&j).unwrap();
         assert_eq!(m2.distro, "debian");
         assert_eq!(m2.source_sha256.as_deref(), Some("abc"));
+    }
+
+    #[test]
+    fn detect_os_and_arch() {
+        let d = temp_dir("detect");
+        fs::create_dir_all(d.join("etc")).unwrap();
+        fs::create_dir_all(d.join("bin")).unwrap();
+        fs::write(
+            d.join("etc/os-release"),
+            "NAME=\"Debian GNU/Linux\"\nID=debian\nVERSION_ID=\"12\"\nVERSION_CODENAME=bookworm\n",
+        )
+        .unwrap();
+        let (distro, release) = detect_os(&d);
+        assert_eq!(distro, "debian");
+        assert_eq!(release, "bookworm");
+        // Symlinked /bin/sh -> busybox-like ELF header (aarch64) in bin/toy.
+        let mut elf = vec![0u8; 64];
+        elf[0..4].copy_from_slice(b"\x7fELF");
+        elf[18] = 0xB7;
+        elf[19] = 0x00;
+        fs::write(d.join("bin/toy"), &elf).unwrap();
+        std::os::unix::fs::symlink("toy", d.join("bin/sh")).unwrap();
+        assert_eq!(detect_arch(&d), Some("aarch64"));
+        let _ = fs::remove_dir_all(&d);
     }
 }
