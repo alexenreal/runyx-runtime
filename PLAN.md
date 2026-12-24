@@ -13,7 +13,8 @@ the milestone list mirrored in GitHub issues.
 3. Keep the engine self-contained: Rust standard library only, no external
    runtime crates, no wrapping PRoot/Termux PRoot.
 4. Provide a CLI, a rootfs manager, a C ABI, tests, CI, and honest docs.
-5. Out of scope for this repository: Android APK, GUI, terminal emulator.
+5. Out of scope for this repository: user-facing Android app, GUI, terminal
+   emulator. `android/` holds only a minimal validation APK harness.
 
 ## Architecture pillars
 
@@ -36,10 +37,10 @@ the milestone list mirrored in GitHub issues.
 | 0 | Repository & docs | Repo, MIT license, README, plan, architecture, decisions, build/test/security/contributing docs, research notes | Done this session |
 | 1 | Core tracer | Fork/exec tracing, syscall entry/exit, path translation, ELF loader trampoline, simulated root, `runyx run` executes real `/bin/echo` and `/bin/sh` on Debian | Done on dev host |
 | 2 | Rootfs manager | Own tar extractor, SHA-256, manifest, import/export/validate, Alpine + Debian installers | Done; Debian install via OCI layers, Alpine via pinned release |
-| 3 | Package managers | `apk add` completes cleanly; `apt-get update` completes; `apt-get install` workable | `apk add` and `apt-get update` verified; `apt-get install` still resolving a chown/tar issue (see TESTING.md) |
-| 4 | Android device validation | Cross-compile aarch64-linux-android, run on physical device, verify import + run + ptrace permissions | **Partial:** adb-shell validation on SM-A175F (Android 17, static aarch64 build), incl. apk/apt; app sandbox + NDK cross-compile open |
-| 5 | x86_64 host validation | `cargo test` and smoke run on x86_64 Linux | Code paths present; **not run** |
-| 6 | C ABI consumers | `librunyx.a`/`.so` expose version, capabilities, validate, run; example C program compiles and runs | Header + crate written; smoke test pending |
+| 3 | Package managers | `apk add` completes cleanly; `apt-get update` completes; `apt-get install` workable | Done: `apk add htop` and `apt-get install hello` verified (host + device) |
+| 4 | Android device validation | Cross-compile aarch64-linux-android, run on physical device, verify import + run + ptrace permissions | Done: adb-shell validation (SM-A175F, Android 17) incl. apk/apt/PTY; app sandbox validation via `org.runyx.host` APK targeting SDK 28 (`untrusted_app_27`, seccomp filter active); SDK 29+ target remains a documented gap; CI cross-compiles aarch64-linux-android |
+| 5 | x86_64 host validation | `cargo test` and smoke run on x86_64 Linux | CI runs workspace tests on x86_64; CLI runtime smoke is non-blocking and not locally verified |
+| 6 | C ABI consumers | `librunyx.a`/`.so` expose version, capabilities, validate, run; example C program compiles and runs | Done: ABI expanded with rootfs import/info/export, SHA-256, home dir; C smoke test in CI |
 | 7 | CI | fmt, clippy, tests on Linux aarch64/x86_64, Android NDK cross job | Workflow written; Linux job expectations documented |
 | 8 | Hardening | Path edge cases, more syscalls, error reporting, performance | Ongoing |
 

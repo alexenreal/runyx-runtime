@@ -161,8 +161,9 @@ Runyx bug. Test binaries were executed directly to collect results.
 
 ## D16. Not in scope
 
-No APK, GUI, terminal emulator, or X11/VNC integration in this repository.
-The C ABI is the embedding seam for host apps.
+No user-facing Android app, GUI, terminal emulator, or X11/VNC integration in
+this repository. The C ABI is the embedding seam for host apps. `android/`
+contains only a minimal validation APK harness for app-sandbox testing.
 
 ## Open issues
 
@@ -183,9 +184,8 @@ host-runner shim was needed. Alpine `apk` and Debian `apt` completed end to
 end.
 
 **Scope:** this validates the tracer and rootfs manager on real Android kernel
-and SELinux shell context, not an Android app sandbox (`untrusted_app` / APK).
-App-domain behavior (per-app seccomp, app-private exec policy, hardlinks) still
-requires an embedded/APK test.
+and SELinux shell context. App-domain behavior was validated separately with a
+minimal APK; see D18.
 
 **DNS fallback:** Android has no `/etc/resolv.conf` (DNS is served by netd), so
 `seed_resolver` falls back to `1.1.1.1`/`8.8.8.8` when the host has no
@@ -197,3 +197,28 @@ old translation followed the symlink target and failed to commit terminfo
 entries and shared-library symlinks. Path2 handling now uses
 `follow=false` for rename/link sources and honors `AT_SYMLINK_FOLLOW` for
 `linkat`.
+
+
+## D18. Android app-sandbox validation APK and targetSdk choice
+
+**Observation:** packaging the static aarch64 CLI as `lib/arm64-v8a/librunyx.so`
+in a minimal APK (`android/`, built without Gradle) and running it in a
+background thread works inside an Android app sandbox when the manifest targets
+SDK 28:
+
+- SELinux domain `u:r:untrusted_app_27:s0`, app UID 10053,
+  `Seccomp: 2`, `Seccomp_filters: 1`.
+- `doctor` ptrace self-test passes; Alpine import, `run` with simulated root,
+  `apk add --no-cache htop` and `htop --version` all exit 0.
+
+With `targetSdkVersion=34` the same app runs in `u:r:untrusted_app_34:s0` and
+all static glibc children (CLI and a static C hello) exit 159 (`SIGSYS`), while
+a `-nostdlib` raw-syscall probe still runs. That points to a libc-startup
+syscall denied by the newer app seccomp policy, not to exec denial of the
+native lib. `GLIBC_TUNABLES=glibc.pthread.rseq=0` did not change it and the
+exact syscall is not yet identified.
+
+**Decision:** the validation APK targets SDK 28 so the app-sandbox domain,
+per-app seccomp filter, and app-private rootfs can be exercised end to end
+today. Modern-target hosts need a userspace ELF loader/exec runner in
+`nativeLibraryDir` (or a musl/bionic build) before targeting SDK 29+.

@@ -43,8 +43,8 @@ crates/
 
 ## Cross-compiling for Android
 
-Not done in this session (no Android NDK on the development machine). The
-intended commands, mirrored in CI:
+The CI `cross-android` job cross-compiles `runyx-cli` and `runyx-ffi` for
+`aarch64-linux-android` with NDK r27c (build check only). Locally:
 
 ```sh
 rustup target add aarch64-linux-android
@@ -54,9 +54,9 @@ cargo build --release --target aarch64-linux-android -p runyx-cli
 ```
 
 Cross-compiling produces a binary; it is **not** proof that the runtime works
-on an Android device. On-device validation (ptrace permissions, seccomp,
-app-data exec policy, DNS) is Milestone 4 in `ROADMAP.md` and has not been
-done yet.
+on an Android device. On-device validation is done with the static GNU/Linux
+build in the adb shell and with the validation APK in an app sandbox; see
+`TESTING.md` and `android/README.md`.
 
 Notes:
 - `raw_execve` inline asm is gated by `cfg(target_arch = "aarch64")` /
@@ -88,4 +88,8 @@ adb shell 'chmod 755 /data/local/tmp/runyx; RUNYX_HOME=/data/local/tmp/runyx-hom
 ```
 
 Verified on a Samsung SM-A175F (Android 17) in the adb shell domain; see
-`TESTING.md`. This is not an APK and does not validate the app sandbox domain.
+`TESTING.md`. For app-sandbox validation, the same static binary is packaged
+by `android/build.sh` into a minimal APK (`org.runyx.host`) that runs it from
+`nativeLibraryDir`; it targets SDK 28 (`untrusted_app_27`) because SDK 34
+(`untrusted_app_34`) kills static glibc children with `SIGSYS`. See
+`android/README.md`.

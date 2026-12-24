@@ -41,6 +41,24 @@ First working runtime milestone.
 - Verified on host (piped and real tty via `script`) and on the SM-A175F
   adb shell (`tty` → `/dev/pts/1`, `uid=0(root)`).
 
+### Added (ABI + app-sandbox validation)
+
+- C ABI expansion in `include/runyx.h` / `runyx-ffi`: `runyx_home_dir`,
+  `runyx_rootfs_info`, `runyx_rootfs_import`, `runyx_rootfs_export`,
+  `runyx_sha256`, `RUNYX_ERR_IO`; capabilities JSON advertises `pty`,
+  `rootfs_import`, `rootfs_export`, `rootfs_info`. CI C ABI smoke extended.
+- Minimal Android validation host APK (`android/`): static aarch64 CLI packaged
+  as `lib/arm64-v8a/librunyx.so`, Alpine 3.25.1 asset, runs a fixed test
+  sequence in an app sandbox and writes `files/report.txt`.
+- Verified in app sandbox on SM-A175F (Android 17): `org.runyx.host`,
+  targetSdk 28 → `u:r:untrusted_app_27:s0`, `Seccomp: 2`,
+  `Seccomp_filters: 1`; `doctor` ptrace ok, Alpine import, `run` with
+  simulated root, `apk add --no-cache htop` (`OK: 9589 KiB in 20 packages`),
+  `htop --version` (`3.5.3-3.5.3`), all exit 0.
+- Known gap: targetSdk 34 (`untrusted_app_34`) static glibc children exit 159
+  (`SIGSYS`) at startup under the newer app seccomp policy; raw-syscall static
+  probe still works.
+
 ### Changed
 
 - Rootfs metadata: `import` now detects distro/release from guest

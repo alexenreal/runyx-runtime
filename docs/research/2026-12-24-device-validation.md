@@ -25,9 +25,8 @@ adb push target/aarch64-unknown-linux-gnu/release/runyx /data/local/tmp/runyx
 
 This is a GNU/Linux static binary running in the adb shell (`u:r:shell:s0`),
 **not** an APK and not inside an Android app sandbox. Results below are real
-on-device execution in the shell domain. App-domain validation (SELinux
-`untrusted_app`, per-app seccomp, app-private storage exec policy) still needs
-an APK host or equivalent embedding.
+on-device execution in the shell domain. App-domain validation was added later
+the same day with a minimal validation APK; see "Android app sandbox" below.
 
 ## Results
 
@@ -94,10 +93,48 @@ DEVICE-PTY-OK
 The guest sees a real controlling PTY (`/dev/pts/1`). This matches the host
 result (`script -qec "runyx login alpine"`, `/dev/pts/1`/`RUNPTY-OK`).
 
+## Android app sandbox (validation APK `org.runyx.host`)
+
+The CLI was packaged into a minimal no-Gradle APK (`android/build.sh`): static
+aarch64 `runyx` as `lib/arm64-v8a/librunyx.so` (extracted to `nativeLibraryDir`
+with execute permission) plus `assets/alpine.tgz`. `MainActivity` runs a fixed
+sequence and writes `files/report.txt`.
+
+- App: uid 10053, `targetSdkVersion=28`, `minSdkVersion=24`.
+- SELinux: `u:r:untrusted_app_27:s0:c53,c256,c512,c768`.
+- `/proc/self/status`: `NoNewPrivs: 0`, `Seccomp: 2`, `Seccomp_filters: 1`
+  (per-app seccomp filter active).
+- Results:
+  - `version` → `runyx 0.1.0` (exit 0)
+  - `doctor` → all checks pass, ptrace self-test `TRACEME + SETOPTIONS +
+    SYSCALL stops` (exit 0)
+  - `import` → `alpine: 83 files, 96 dirs, 340 links, skipped 0`
+  - `run alpine -- /bin/echo` → `APP-ECHO-OK`
+  - `run alpine -- /bin/sh -c 'id; cat /etc/alpine-release'` →
+    `uid=0(root) gid=0(root)`, `3.25.1`
+  - `apk --version` → `apk-tools 3.0.12-r0, compiled for aarch64.`
+  - `apk add --no-cache htop` → `OK: 9589 KiB in 20 packages` (exit 0)
+  - `/usr/bin/htop --version` → `htop 3.5.3-3.5.3` (exit 0)
+
+### targetSdk investigation note
+
+With `targetSdkVersion=34` the app ran as `u:r:untrusted_app_34:s0` and every
+static glibc child (`librunyx.so version`, a static C hello) was killed with
+signal 31 (`waitFor` exit 159, `SIGSYS`), while a `-nostdlib` raw-syscall
+static probe printed `PROBE-RAW-OK` and exited 0. So exec of the native lib is
+allowed; a libc startup syscall is denied by the newer app seccomp filter.
+`GLIBC_TUNABLES=glibc.pthread.rseq=0` did not change it, and the exact denied
+syscall is not yet identified. With `targetSdkVersion=28` the same static CLI
+runs end-to-end under the app seccomp filter (`untrusted_app_27`), which is the
+configuration validated above. A modern-target host needs a userspace ELF
+exec loader and/or musl/bionic build.
+
 ## Remaining for Milestone 4
 
-- Build with the Android NDK (`aarch64-linux-android`), ideally bionic-linked
-  for app embedding, and run inside an app context.
-- Verify app-sandbox seccomp/SELinux behavior differs or matches shell domain
-  (privileged syscalls, exec of app-private files, hardlinks).
+- ~~Build an APK/embedding host and validate app-sandbox domain.~~ Done
+  2026-12-24 (see above), with targetSdk 28 caveat.
+- SDK 29+ (`untrusted_app_34`) app host: identify denied glibc-startup syscall
+  or replace static glibc startup with a loader/musl path.
 - ~~Interactive `login` PTY test over adb.~~ Done 2026-12-24 (see above).
+- ~~Android NDK cross-compile in CI.~~ CI `cross-android` job builds
+  `aarch64-linux-android` (build check only).

@@ -2,3 +2,6 @@
 /assets
 *.swp
 .DS_Store
+
+/android/build/
+/android/debug.keystore

@@ -143,41 +143,59 @@ runyx run alpine -- /usr/bin/tree --version
 
 ## C ABI
 
-Built `target/debug/librunyx.a` and compiled an example:
+The C ABI now exposes rootfs lifecycle and utility helpers in addition to
+`runyx_version`, `runyx_abi_version`, `runyx_capabilities_json`,
+`runyx_validate_rootfs`, `runyx_run`, `runyx_strerror`:
+`runyx_home_dir`, `runyx_rootfs_info`, `runyx_rootfs_import`,
+`runyx_rootfs_export`, `runyx_sha256` (plus `RUNYX_ERR_IO = -6`).
+
+Built `target/release/librunyx.a` and compiled an example that imports the
+Alpine 3.25.1 archive, inspects it, exports it, validates it, and runs
+`/bin/echo`:
 
 ```sh
-gcc -Iinclude -o ffitest ffitest.c target/debug/librunyx.a -lpthread -ldl -lm
-./ffitest
+cargo build --release -p runyx-ffi
+cc -Iinclude -o /tmp/ffi_ext /tmp/ffi_ext.c target/release/librunyx.a -lpthread -ldl -lm
+RUNYX_HOME=/tmp/ffitest/home /tmp/ffi_ext /tmp/ffitest assets/alpine-minirootfs-3.25.1-aarch64.tar.gz
 ```
 
 Observed:
 
 ```
-HELLO-FROM-C-ABI
-version=0.1.0 abi=1
-caps={"name":"runyx","version":"0.1.0","abi":1,"arch":"aarch64","simulated_root":true,"binds":true,"ptrace":true}
-validate rc=0 err=
+FFI-RUN-OK
+runyx 0.1.0 abi 1
+caps {"name":"runyx","version":"0.1.0","abi":1,"arch":"aarch64","simulated_root":true,"binds":true,"ptrace":true,"pty":true,"rootfs_import":true,"rootfs_export":true,"rootfs_info":true}
+sha256(abc)=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+home=/tmp/ffitest/home
+err=I/O error
+import rc=0 err=
+info rc=0 {"path":"/tmp/ffitest/ffi-rootfs","valid":true,"distro":"alpine","release":"3.25.1","arch":"aarch64",...}
+export rc=0 err=
 run rc=0 exit=0 err=
 ```
 
-(`runyx_run` executed `/bin/echo HELLO-FROM-C-ABI` in the Debian rootfs and
-captured exit code 0.)
+The CI smoke job exercises the same extra entry points against a synthetic
+Alpine rootfs tarball.
 
 ## Not tested / known gaps
 
-- **Physical Android device**: not tested. No NDK, no connected device
-  (`adb devices` empty). Cross-compilation not run.
-- **x86_64 host**: code paths present, not run.
-- **Suspending/resuming guests, PTY login shell** (`runyx login`): code exists;
-  interactive PTY sessions were not verified with a real terminal in this
-  sandbox.
+- **x86_64 host**: code paths present; CI compiles and runs unit tests on
+  x86_64, but the CLI runtime smoke step in CI is `continue-on-error` and the
+  runtime path has not been validated on x86_64 here.
+- **Android app targeting SDK 29+**: validated host APK targets SDK 28
+  (`untrusted_app_27`). Under `targetSdk=34` the app runs in
+  `untrusted_app_34`; static glibc CLI children died with `SIGSYS` (exit 159)
+  while a raw-syscall probe still ran, so a newer app-seccomp-denied libc
+  startup syscall is involved and remains unresolved. A userspace ELF loader /
+  exec runner in `nativeLibraryDir` would be needed for modern-target hosts.
+- **Android app `login` PTY**: PTY was verified in the development host and
+  in the adb shell, not inside the validation APK activity.
 - **Networking beyond HTTP(S) via apt/apk**: DNS and TCP work in those flows;
   other network protocols were not tested.
 - **`/proc/self/exe`** reports the host loader path when the loader trampoline
   or host runner is used.
-- **`cargo fmt` / `cargo clippy`**: not installed in this session's toolchain, so
-  local fmt/clippy runs were not performed. The CI workflow defines them.
-- Cargo test launcher limitation described in BUILDING.md.
+- Cargo test launcher limitation described in BUILDING.md (test binaries must
+  be run directly in the Cortex sandbox).
 
 
 ## Physical Android device (SM-A175F, Android 17)
@@ -235,11 +253,41 @@ Fixes made while validating on device:
   committing symlinks (`vt200`, `libncursesw.so.6`).
 
 Scope note: this validates ptrace, path translation, simulated root, network
-and package managers in the adb shell SELinux domain. It does **not** validate
-an Android app sandbox (per-app seccomp filters, `untrusted_app` exec policy,
-app-private storage) — that requires an APK/embedded host and remains open in
-Milestone 4. `runyx doctor` reports missing `curl`/`xz` on the device shell and
-a blank kernel line (`uname -r` detection gap).
+and package managers in the adb shell SELinux domain. The app-sandbox case is
+covered separately below. `runyx doctor` reports missing `curl`/`xz` on the
+device shell and a blank kernel line (`uname -r` detection gap).
+
+
+## Android app sandbox (`org.runyx.host`, targetSdk 28)
+
+A minimal validation APK lives in [`android/`](android/README.md). It packages
+the static aarch64 CLI as `lib/arm64-v8a/librunyx.so` plus the Alpine 3.25.1
+minirootfs asset, and runs a fixed test sequence on launch. Installed and
+launched on the same SM-A175F via `adb install` / `am start`:
+
+```
+app uid=10053 nativeDir=/data/app/.../lib/arm64 runyx=true
+selinux=u:r:untrusted_app_27:s0:c53,c256,c512,c768
+Uid: 10053 10053 10053 10053 | NoNewPrivs: 0 | Seccomp: 2 | Seccomp_filters: 1
+
+== version          -> runyx 0.1.0 [exit 0]
+== doctor           -> ptrace self-test ok, all checks passed [exit 0]
+== import           -> alpine: 83 files, 96 dirs, 340 links [exit 0]
+== run echo         -> APP-ECHO-OK [exit 0]
+== run id           -> uid=0(root) gid=0(root), 3.25.1 [exit 0]
+== run json         -> shell-ok [exit 0]
+== apk version      -> apk-tools 3.0.12-r0, compiled for aarch64. [exit 0]
+== apk add htop     -> OK: 9589 KiB in 20 packages [exit 0]
+== htop version     -> htop 3.5.3-3.5.3 [exit 0]
+```
+
+Retrieved with `adb shell run-as org.runyx.host cat files/report.txt`.
+
+Known constraint: with `targetSdkVersion=34` the process ran in
+`u:r:untrusted_app_34:s0` and every static glibc child exited with 159
+(`SIGSYS`); a raw-syscall static probe still printed and exited 0. With
+`targetSdkVersion=28` (`untrusted_app_27`) the same binaries run under the
+app's seccomp filter (mode 2, 1 filter). See `android/README.md`.
 
 
 ## Interactive PTY (`login` / `run --pty`)

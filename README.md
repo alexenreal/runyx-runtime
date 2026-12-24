@@ -13,11 +13,11 @@ It is a from-scratch Rust implementation. It does not wrap PRoot, Termux's
 
 | Area | State |
 |------|-------|
-| Linux aarch64 host (x86_64 supported by code paths, not yet tested here) | Working: import, run, simulated root, apt, apk, networking |
+| Linux aarch64 host (x86_64 supported by code paths, not yet tested here) | Working: import, run, simulated root, apt, apk, networking, PTY |
 | Android kernel via a host userland (this development session) | Working through a host ELF-loader compatibility path, see [Limitations](#limitations) |
-| Physical Android device, adb shell (`u:r:shell:s0`) — SM-A175F, Android 17 | Working with a static aarch64 build: import, run, simulated root, `apk add htop`, `apt-get update/install hello`. See [TESTING.md](TESTING.md) |
-| Android app sandbox (`untrusted_app`/APK host) | **Not verified yet.** Shell-domain results do not prove app-domain behavior (Milestone 4) |
-| Android NDK cross-compile CI job | Defined, not run in this session (no NDK installed) |
+| Physical Android device, adb shell (`u:r:shell:s0`) — SM-A175F, Android 17 | Working with a static aarch64 build: import, run, simulated root, PTY (`/dev/pts/1`), `apk add htop`, `apt-get update/install hello`. See [TESTING.md](TESTING.md) |
+| Android app sandbox (`org.runyx.host` validation APK, `untrusted_app_27`, targetSdk 28) | Working: import, `run`, simulated root, `apk add htop`, ptrace self-test under app seccomp (mode 2, 1 filter). [android/](android/README.md) |
+| Android NDK cross-compile CI job | Defined; cross-compiles `aarch64-linux-android` in CI (build check only) |
 
 Honest summary: everything claimed as working below was executed on the
 development machine, an aarch64 Linux userland running on an Android 6.12
@@ -58,7 +58,13 @@ export RUNYX_HOME="$HOME/.local/share/runyx"
 - CLI: `version`, `doctor`, `info`, `capabilities`, `list`, `search`, `install`,
   `import`, `remove`, `login`, `run`, `rootfs inspect|validate`, `export`,
   `config`, `help`.
-- C ABI: `include/runyx.h` backed by the `runyx-ffi` static/C library.
+- C ABI: `include/runyx.h` backed by the `runyx-ffi` static/C library:
+  version/abi, capabilities JSON, validate, run, strerror, `runyx_home_dir`,
+  `runyx_rootfs_info`, `runyx_rootfs_import`, `runyx_rootfs_export`,
+  `runyx_sha256`.
+- PTY sessions: `runyx login` and `runyx run --pty` allocate a real PTY
+  (`posix_openpt`/`ptsname_r`, raw mode, winsize forwarding, guest
+  `setsid`/`TIOCSCTTY`/`dup2`).
 
 ## Verified in this session
 
@@ -75,13 +81,20 @@ export RUNYX_HOME="$HOME/.local/share/runyx"
   --version`, `apk add --no-cache htop` + `htop --version`,
   `apk add --no-cache tree` + `tree --version` (exit 0, `OK: 8500 KiB in 17
   packages`).
-- C ABI: example compiled against `librunyx.a` validates a rootfs and runs
-  `/bin/echo` in the Debian guest, capturing exit code 0.
+- C ABI: example compiled against `librunyx.a` imports an Alpine archive,
+  reports info (`distro=alpine`, `release=3.25.1`, `arch=aarch64`), exports,
+  validates, runs `/bin/echo` (exit 0), and checks `runyx_sha256("abc")`.
 - Physical Android device (SM-A175F, Android 17) via adb shell with a static
   aarch64 binary: Alpine `apk add --no-cache htop` → `OK: 9589 KiB in 20
   packages`, `htop 3.5.3`; Debian `apt-get update` and `apt-get install
-  hello` → exit 0, `Hello, world!`, `uid=0(root)`.
-- 23 unit tests pass (path mapping 12, rootfs 7, ELF 4).
+  hello` → exit 0, `Hello, world!`, `uid=0(root)`; `login alpine` attaches a
+  real PTY (`tty` → `/dev/pts/1`).
+- Android app-sandbox validation APK (`org.runyx.host`, targetSdk 28,
+  `u:r:untrusted_app_27:s0`, `Seccomp: 2`, `Seccomp_filters: 1`): `doctor`
+  ptrace self-test ok, Alpine import, `run` (`id` = uid 0), `apk add --no-cache
+  htop` → `OK: 9589 KiB in 20 packages`, `htop --version` → `3.5.3-3.5.3`.
+- 23 unit tests pass (path mapping 12, rootfs 7, ELF 4); CI runs fmt, clippy,
+  workspace tests, C ABI smoke, and the Android cross-compile job.
 
 See [TESTING.md](TESTING.md) for the exact commands and observed results,
 including what still fails.
@@ -97,6 +110,10 @@ including what still fails.
   it (paths are still translated by Runyx). On a standard Linux host, or an
   Android configuration where app-data exec is allowed, the direct loader
   trampoline is used. Set `RUNYX_NO_HOST_RUNNER=1` to force the direct path.
+  The validation APK targets SDK 28 (`untrusted_app_27`) where exec from
+  app-private storage works; targeting SDK 29+ hits a newer app-seccomp policy
+  (observed `SIGSYS` from static glibc children) and would require a userspace
+  ELF loader / exec runner in `nativeLibraryDir`.
 - **Process creation inside `apt`/`dpkg`** depends on Android seccomp behaviour
   for privileged syscalls (`SIGSYS` traps are suppressed and emulated, but
   platform differences remain possible).
@@ -106,8 +123,10 @@ including what still fails.
   timestamps.
 - **x86_64** syscall/register paths are implemented and compile-time gated but
   were not exercised in this session.
-- **No Android APK, GUI, or terminal emulator** in this repository; the scope
-  is the runtime, CLI, rootfs manager, tests, and C ABI.
+- **No user-facing Android app, GUI, or terminal emulator** in this
+  repository; the scope is the runtime, CLI, rootfs manager, tests, C ABI, and
+  docs. `android/` contains only a minimal validation APK used to exercise the
+  engine inside an app sandbox.
 
 ## Documentation
 

@@ -24,14 +24,14 @@ the listed platforms.
 - Exit: real Alpine 3.25.1 and Debian bookworm-slim rootfses imported and
   validated.
 
-## Phase 3 — Package managers (in progress)
+## Phase 3 — Package managers (complete)
 
 - `apk add --no-cache` succeeds end-to-end and installed binaries run.
 - `apt-get update` succeeds with real network fetch.
-- `apt-get install` completes; pending chown/tar interaction fix.
+- `apt-get install` completes; Debian `hello` installed and `dpkg -l` shows `ii`.
 - Exit: `apk add` and `apt-get install` both return 0 without "inconsistent".
 
-## Phase 4 — Android device (partially validated)
+## Phase 4 — Android device (complete for validation criteria)
 
 - Add `aarch64-linux-android` target build (NDK), static or minimal dynamic
   linking, CI job.
@@ -39,20 +39,27 @@ the listed platforms.
   handling, app-data exec policy, DNS resolution.
 - Decide whether the runtime targets app-private binaries only or a companion
   loader app.
-- **2026-12-24:** adb-shell validation done on SM-A175F (Android 17) with
-  static aarch64 build: import, `/bin/sh`, `id` = uid 0, `apk add htop`, `apt-get
-  update/install hello`. App-sandbox domain and NDK build still open; interactive PTY (`login` / `run --pty`) validated on device (`/dev/pts/1`).
-- Exit (remaining): app-context/APK-embedded run log; NDK cross-compile in CI.
+- **2026-12-24 (adb shell):** SM-A175F (Android 17), static aarch64 build:
+  import, `/bin/sh`, `id` = uid 0, `apk add htop`, `apt-get update/install
+  hello`, interactive PTY `login` (`/dev/pts/1`).
+- **2026-12-24 (app sandbox):** minimal validation APK `org.runyx.host`
+  (`android/`, targetSdk 28 → `u:r:untrusted_app_27:s0`, `Seccomp: 2`, 1
+  filter): doctor/ptrace ok, Alpine import, `run id` = uid 0, `apk add htop`,
+  `htop --version`; CI cross-compiles `aarch64-linux-android` (build check).
+- Remaining limitation: targetSdk 29+ (`untrusted_app_34`) kills static glibc
+  children with `SIGSYS`; a modern-target host needs a userspace ELF loader.
+- Exit: met for SDK 28 app host; SDK 34 app host documented as a known gap.
 
 ## Phase 5 — Secondary architectures (planned)
 
 - Validate x86_64 host; add riscv64/armv7 tables if needed.
 - Exit: CI green on x86_64 with smoke test.
 
-## Phase 6 — Interfaces (in progress)
+## Phase 6 — Interfaces (complete)
 
-- C ABI stable surface + C smoke test.
-- Exit: `cc example.c librunyx.a` runs a command in a rootfs.
+- C ABI stable surface (`include/runyx.h`) incl. rootfs import/info/export,
+  SHA-256, home dir, capabilities, run; C smoke test in CI.
+- Exit: `cc example.c librunyx.a` imports/inspects/exports/validates/runs a rootfs.
 
 ## Phase 7 — Hardening (ongoing)
 

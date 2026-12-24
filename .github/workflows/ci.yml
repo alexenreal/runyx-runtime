@@ -53,16 +53,43 @@ jobs:
           set -euo pipefail
           cat > /tmp/ffi_smoke.c <<'C'
           #include <stdio.h>
+          #include <string.h>
           #include "runyx.h"
-          int main(void) {
-            char buf[256];
+          int main(int argc, char **argv) {
+            char buf[4096], err[512];
             if (runyx_version(buf, sizeof buf) != RUNYX_OK) return 1;
-            printf("runyx %s abi %u\n", buf, runyx_abi_version());
+            if (runyx_abi_version() != 1) return 2;
+            if (runyx_capabilities_json(buf, sizeof buf) != RUNYX_OK) return 3;
+            if (!strstr(buf, "\"pty\":true") || !strstr(buf, "\"rootfs_import\":true")) return 4;
+            const unsigned char abc[] = "abc";
+            if (runyx_sha256(abc, 3, buf, sizeof buf) != RUNYX_OK) return 5;
+            if (strcmp(buf, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") != 0) return 6;
+            if (runyx_sha256(abc, 3, buf, 8) != RUNYX_ERR_BUFFER) return 7;
+            if (runyx_home_dir(buf, sizeof buf) != RUNYX_OK) return 8;
+            if (runyx_strerror(RUNYX_ERR_IO, buf, sizeof buf) != RUNYX_OK) return 9;
+            if (argc > 1) {
+              char dest[512], out[512];
+              snprintf(dest, sizeof dest, "%s/rootfs", argv[1]);
+              snprintf(out, sizeof out, "%s/export.tgz", argv[1]);
+              if (runyx_rootfs_import(argv[2], dest, err, sizeof err) != RUNYX_OK) return 10;
+              if (runyx_rootfs_info(dest, buf, sizeof buf) != RUNYX_OK) return 11;
+              if (!strstr(buf, "\"distro\":\"alpine\"") || !strstr(buf, "\"arch\":\"aarch64\"")) return 12;
+              if (runyx_rootfs_export(dest, out, err, sizeof err) != RUNYX_OK) return 13;
+            }
+            printf("c abi ok: runyx %s\n", "0.1.0");
             return 0;
           }
           C
           cc -Iinclude -o /tmp/ffi_smoke /tmp/ffi_smoke.c target/release/librunyx.a -lpthread -ldl -lm
-          /tmp/ffi_smoke
+          TMP=$(mktemp -d)
+          mkdir -p "$TMP/src/etc" "$TMP/src/bin"
+          printf 'ID=alpine\nVERSION_ID=3.25.1\n' > "$TMP/src/etc/os-release"
+          # x86_64 CI host: use a tiny ELF with e_machine=183 (aarch64) only for
+          # detect_arch; no execution is attempted here.
+          printf '\177ELF\002\001\001\000\000\000\000\000\000\000\000\000\002\000\267\000' > "$TMP/src/bin/sh"
+          chmod +x "$TMP/src/bin/sh"
+          tar -C "$TMP/src" -czf "$TMP/alpine.tgz" etc bin
+          RUNYX_HOME="$TMP/home" /tmp/ffi_smoke "$TMP" "$TMP/alpine.tgz"
 
   cross-android:
     runs-on: ubuntu-latest

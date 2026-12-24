@@ -17,6 +17,7 @@ extern "C" {
 #define RUNYX_ERR_ENGINE  -3
 #define RUNYX_ERR_BUFFER  -4
 #define RUNYX_ERR_PANIC   -5
+#define RUNYX_ERR_IO      -6
 
 /* ABI version of the loaded library. */
 uint32_t runyx_abi_version(void);
@@ -55,6 +56,30 @@ int runyx_run(const char *rootfs_path,
               int *exit_code,
               char *err,
               size_t errlen);
+
+/* State directory path ($RUNYX_HOME or $HOME/.local/share/runyx), created if
+ * needed. Returns RUNYX_OK, RUNYX_ERR_BUFFER or RUNYX_ERR_IO. */
+int runyx_home_dir(char *buf, size_t len);
+
+/* JSON description of a rootfs directory: path, valid, distro/release/arch,
+ * manifest object (or null) and validation issues. Returns RUNYX_OK,
+ * RUNYX_ERR_IO or RUNYX_ERR_INVALID. */
+int runyx_rootfs_info(const char *rootfs_path, char *buf, size_t len);
+
+/* Import a rootfs archive (tar / tar.gz / tar.xz / tar.zst) into a new or
+ * empty directory `dest`. Writes a manifest with detected os-release fields.
+ * Returns RUNYX_OK or a negative RUNYX_ERR_* code. */
+int runyx_rootfs_import(const char *archive, const char *dest,
+                        char *err, size_t errlen);
+
+/* Export a rootfs directory as a gzip-compressed tar archive.
+ * Returns RUNYX_OK or a negative RUNYX_ERR_* code. */
+int runyx_rootfs_export(const char *rootfs_path, const char *archive,
+                        char *err, size_t errlen);
+
+/* Lowercase hex SHA-256 of `len` bytes at `data` written to `hex` (must be at
+ * least 65 bytes, NUL-terminated). Returns RUNYX_OK or RUNYX_ERR_BUFFER. */
+int runyx_sha256(const uint8_t *data, size_t len, char *hex, size_t hexlen);
 
 /* Human-readable name for an error code. Returns RUNYX_OK. */
 int runyx_strerror(int code, char *buf, size_t len);
